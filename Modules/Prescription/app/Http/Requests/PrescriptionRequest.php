@@ -151,7 +151,7 @@ class PrescriptionRequest extends BaseRequest
             'diagnosis' => [Rule::excludeIf(! $settings['general_diagnosis_enabled']), 'nullable', 'string', 'max:5000'],
             'investigations' => [Rule::excludeIf(! $settings['general_investigations_enabled']), 'nullable', 'string', 'max:5000'],
             'advice' => [Rule::excludeIf(! $settings['general_advice_enabled']), 'nullable', 'string', 'max:5000'],
-            'treatment_title' => ['required', 'string', 'max:255'],
+            'treatment_title' => ['nullable', 'string', 'max:255'],
             'treatment_value' => ['nullable', 'string', 'max:5000'],
             'follow_up_date' => [
                 Rule::excludeIf(! $settings['general_follow_up_enabled'] || $this->filled('follow_up_interval')),

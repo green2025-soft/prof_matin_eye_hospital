@@ -153,8 +153,15 @@
                     @error('pd')<div class="invalid-feedback d-block" id="glass_pd-error">{{ $message }}</div>@enderror
                 </div>
             @endif
+            @if ($settings['glass_disclaimer_enabled'])
+                <div class="col-sm-8 col-lg-9">
+                    <label class="form-label" for="glass_disclaimer">Remarks</label>
+                    <textarea class="{{ inputClass('disclaimer') }}" id="glass_disclaimer" name="disclaimer" rows="1" maxlength="2000" {{ inputAttrs('disclaimer', 'glass_disclaimer') }}>{{ getValue('disclaimer', $record) }}</textarea>
+                    @error('disclaimer')<div class="invalid-feedback d-block" id="glass_disclaimer-error">{{ $message }}</div>@enderror
+                </div>
+            @endif
             @if ($settings['glass_lens_options_enabled'])
-                <fieldset class="col-sm-8 col-lg-9">
+                <fieldset class="col-sm-12 col-lg-12">
                     <legend class="form-label">Glasses and Use</legend>
                     <div class="d-flex flex-wrap gap-3 pt-1">
                         @foreach ($lensOptions as $value => $label)
@@ -168,13 +175,7 @@
                     @error('lens_options.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                 </fieldset>
             @endif
-            @if ($settings['glass_disclaimer_enabled'])
-                <div class="col-12">
-                    <label class="form-label" for="glass_disclaimer">Remarks</label>
-                    <textarea class="{{ inputClass('disclaimer') }}" id="glass_disclaimer" name="disclaimer" rows="2" maxlength="2000" {{ inputAttrs('disclaimer', 'glass_disclaimer') }}>{{ getValue('disclaimer', $record) }}</textarea>
-                    @error('disclaimer')<div class="invalid-feedback d-block" id="glass_disclaimer-error">{{ $message }}</div>@enderror
-                </div>
-            @endif
+
         </div>
 
         <div class="d-flex flex-wrap gap-2 mt-3">

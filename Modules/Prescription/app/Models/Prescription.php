@@ -79,6 +79,6 @@ class Prescription extends BaseModel
 
     public function medicines(): HasMany
     {
-        return $this->hasMany(PrescriptionMedicine::class)->orderBy('ordering')->orderBy('id');
+        return $this->hasMany(PrescriptionMedicine::class)->orderBy('id', 'DESC')->orderBy('ordering');
     }
 }

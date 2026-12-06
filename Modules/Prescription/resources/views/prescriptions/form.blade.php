@@ -90,7 +90,7 @@
                             <div class="col-4 col-md-4">
                                 <label class="form-label" for="treatment_title"><b>Title</b></label>
                                 <input class="{{ inputClass('treatment_title') }}" id="treatment_title" type="text"
-                                    name="treatment_title" maxlength="255" required
+                                    name="treatment_title" maxlength="255"
                                     value="{{ getValue('treatment_title', $record, 'Treatment Plan') }}"
                                     {{ inputAttrs('treatment_title', 'treatment_title') }}>
                                 @error('treatment_title')

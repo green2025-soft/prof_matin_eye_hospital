@@ -81,7 +81,7 @@
                         </tr>
                         <tr>
                             <td>
-                                <div class="info-label">P.Name</div>
+                                <div class="info-label">Pt. Name</div>
                             </td>
                             <td colspan="3">
                                 <div class="info-value">: <b>{{ $patient?->name ?? '-' }}</b></div>

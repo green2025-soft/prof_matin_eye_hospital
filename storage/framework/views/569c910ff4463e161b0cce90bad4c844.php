@@ -67,7 +67,7 @@ endif;
 unset($__errorArgs, $__bag); ?>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="branch-telephone">Telephone number</label>
+                    <label class="form-label" for="branch-telephone">Telephone Number</label>
                     <input class="<?php echo e(inputClass('telephone_no')); ?>" id="branch-telephone" name="telephone_no" type="tel"
                         value="<?php echo e(getValue('telephone_no', $branch)); ?>" maxlength="30" autocomplete="tel"
                         <?php echo e(inputAttrs('telephone_no', 'branch-telephone')); ?>>
@@ -83,7 +83,7 @@ endif;
 unset($__errorArgs, $__bag); ?>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="branch-email">Email address</label>
+                    <label class="form-label" for="branch-email">Email Address</label>
                     <input class="<?php echo e(inputClass('email')); ?>" id="branch-email" name="email" type="email"
                         value="<?php echo e(getValue('email', $branch)); ?>" maxlength="255" autocomplete="email"
                         <?php echo e(inputAttrs('email', 'branch-email')); ?>>
@@ -93,6 +93,22 @@ if ($__bag->has($__errorArgs[0])) :
 if (isset($message)) { $__messageOriginal = $message; }
 $message = $__bag->first($__errorArgs[0]); ?>
                         <div class="invalid-feedback d-block" id="branch-email-error"><?php echo e($message); ?></div>
+                    <?php unset($message);
+if (isset($__messageOriginal)) { $message = $__messageOriginal; }
+endif;
+unset($__errorArgs, $__bag); ?>
+                </div>
+                   <div class="col-md-6">
+                    <label class="form-label" for="branch-website">Web</label>
+                    <input class="<?php echo e(inputClass('website')); ?>" id="branch-website" name="website" type="text"
+                        value="<?php echo e(getValue('website', $branch)); ?>" maxlength="255" autocomplete="text"
+                        <?php echo e(inputAttrs('text', 'branch-website')); ?>>
+                    <?php $__errorArgs = ['website'];
+$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
+if ($__bag->has($__errorArgs[0])) :
+if (isset($message)) { $__messageOriginal = $message; }
+$message = $__bag->first($__errorArgs[0]); ?>
+                        <div class="invalid-feedback d-block" id="branch-website-error"><?php echo e($message); ?></div>
                     <?php unset($message);
 if (isset($__messageOriginal)) { $message = $__messageOriginal; }
 endif;

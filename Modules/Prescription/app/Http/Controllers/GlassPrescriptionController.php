@@ -77,7 +77,8 @@ class GlassPrescriptionController extends BaseController
         ];
 
         $data = [
-            'record' => $glassPrescription,
+            'record'        => $glassPrescription,
+            'prescription'  => $glassPrescription,
             'patient' => $glassPrescription->patient,
             'patientAge' => $glassPrescription->patient?->age ?? '--',
             'doctor' => $glassPrescription->doctor,

@@ -52,11 +52,11 @@ class GlassPrescription extends BaseModel
     protected function casts(): array
     {
         return [
-            'branch_id' => 'integer',
-            'patient_id' => 'integer',
-            'doctor_id' => 'integer',
+            'branch_id'     => 'integer',
+            'patient_id'    => 'integer',
+            'doctor_id'     => 'integer',
             'prescription_date' => 'date',
-            'lens_options' => 'array',
+            'lens_options'  => 'array',
         ];
     }
 
@@ -78,11 +78,19 @@ class GlassPrescription extends BaseModel
     public static function lensOptions(): array
     {
         return [
-            'bifocal' => 'Bifocal',
-            'varifocal' => 'Varifocal',
-            'unifocal' => 'Unifocal',
-            'constant_use' => 'Constant use',
-            'reading' => 'Reading',
+            'bifocal'           => 'Bifocal',
+            'varifocal'         => 'Varifocal',
+            'constant_use'      => 'Constant Use',
+            'reading'           => 'Reading',
+            'progressive_lens'  => 'Progressive Lens',
+            'clear'             => 'Clear',
+            'photochromic'      => 'Photochromic',
+            'crooks'            => 'Crooks',
+            'antirefrlecting_lens'  => 'Antirefrlecting Lens',
+            'constant'          => 'Constant',
+            'distance'          => 'Distance',
+            'near_use'          => 'Near Use',
+            'unifocal'          => 'Unifocal'
         ];
     }
 }

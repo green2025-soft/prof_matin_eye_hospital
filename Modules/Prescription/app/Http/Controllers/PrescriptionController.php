@@ -110,7 +110,6 @@ class PrescriptionController extends BaseController
         ];
 
         $enableNote = fn ($key) => $settingsKey($key.'_enabled') ? collect($sectionDetails?->$key ?? null) : null;
-
         $data = [
             'prescription' => $prescription,
             'patient' => $prescription->patient,

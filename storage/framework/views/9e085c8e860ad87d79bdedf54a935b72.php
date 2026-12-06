@@ -77,6 +77,7 @@ unset($__errorArgs, $__bag); ?>
                     <caption class="visually-hidden">Patient investigations with patient, Doctor, and payment details</caption>
                     <thead>
                         <tr>
+                            <th class="text-end" scope="col">Actions</th>
                             <th scope="col">Date</th>
                             <th scope="col">Invoce</th>
                             <th scope="col">Patient</th>
@@ -86,12 +87,28 @@ unset($__errorArgs, $__bag); ?>
                             <th class="text-end" scope="col">Current payable</th>
                             <th class="text-end" scope="col">Current paid</th>
                             <th class="text-end" scope="col">Current due</th>
-                            <th class="text-end" scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php $__currentLoopData = $records; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $patient_investigation): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                             <tr>
+                                <td>
+                                    <div class="d-flex justify-content-end gap-2 text-nowrap">
+                                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('view', $patient_investigation)): ?>
+                                            <a class="btn btn-outline-primary btn-sm app-action-button" href="<?php echo e(route($routePrefix.'.show', $patient_investigation)); ?>" aria-label="Print investigation invoice #<?php echo e($patient_investigation->id); ?>" title="Print invoice"><i class="fa-solid fa-print" aria-hidden="true"></i></a>
+                                        <?php endif; ?>
+                                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('update', $patient_investigation)): ?>
+                                            <a class="btn btn-outline-secondary btn-sm app-action-button" href="<?php echo e(route($routePrefix.'.edit', $patient_investigation)); ?>" aria-label="Edit investigation #<?php echo e($patient_investigation->id); ?>" title="Edit"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
+                                        <?php endif; ?>
+                                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('delete', $patient_investigation)): ?>
+                                            <form class="d-inline-flex" action="<?php echo e(route($routePrefix.'.destroy', $patient_investigation)); ?>" method="POST" data-confirm="Delete this investigation? This cannot be undone.">
+                                                <?php echo csrf_field(); ?>
+                                                <?php echo method_field('DELETE'); ?>
+                                                <button class="btn btn-outline-danger btn-sm app-action-button" type="submit" aria-label="Delete investigation #<?php echo e($patient_investigation->id); ?>" title="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
                                 <td class="small text-nowrap">
 
                                     <?php echo e($patient_investigation->entry_date?->format('d M Y')); ?>
@@ -125,23 +142,7 @@ unset($__errorArgs, $__bag); ?>
                                     
                                 </td>
 
-                                <td>
-                                    <div class="d-flex justify-content-end gap-2 text-nowrap">
-                                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('view', $patient_investigation)): ?>
-                                            <a class="btn btn-outline-primary btn-sm app-action-button" href="<?php echo e(route($routePrefix.'.show', $patient_investigation)); ?>" aria-label="Print investigation invoice #<?php echo e($patient_investigation->id); ?>" title="Print invoice"><i class="fa-solid fa-print" aria-hidden="true"></i></a>
-                                        <?php endif; ?>
-                                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('update', $patient_investigation)): ?>
-                                            <a class="btn btn-outline-secondary btn-sm app-action-button" href="<?php echo e(route($routePrefix.'.edit', $patient_investigation)); ?>" aria-label="Edit investigation #<?php echo e($patient_investigation->id); ?>" title="Edit"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
-                                        <?php endif; ?>
-                                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('delete', $patient_investigation)): ?>
-                                            <form class="d-inline-flex" action="<?php echo e(route($routePrefix.'.destroy', $patient_investigation)); ?>" method="POST" data-confirm="Delete this investigation? This cannot be undone.">
-                                                <?php echo csrf_field(); ?>
-                                                <?php echo method_field('DELETE'); ?>
-                                                <button class="btn btn-outline-danger btn-sm app-action-button" type="submit" aria-label="Delete investigation #<?php echo e($patient_investigation->id); ?>" title="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
-                                            </form>
-                                        <?php endif; ?>
-                                    </div>
-                                </td>
+
                             </tr>
                         <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                     </tbody>

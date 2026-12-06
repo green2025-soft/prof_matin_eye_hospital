@@ -5354,7 +5354,7 @@ app('router')->setCompiledRoutes(
         array (
           0 => 
           array (
-            '_route' => 'generated::utbIabknBjMDHAHZ',
+            '_route' => 'generated::1ByNXjbtr5v0nAVM',
           ),
           1 => NULL,
           2 => 
@@ -30832,7 +30832,7 @@ app('router')->setCompiledRoutes(
       'waitSeconds' => NULL,
       'withTrashed' => false,
     ),
-    'generated::utbIabknBjMDHAHZ' => 
+    'generated::1ByNXjbtr5v0nAVM' => 
     array (
       'methods' => 
       array (
@@ -30844,7 +30844,7 @@ app('router')->setCompiledRoutes(
       array (
         'uses' => 'Illuminate\\Foundation\\Http\\HealthCheck@__invoke',
         'controller' => 'Illuminate\\Foundation\\Http\\HealthCheck',
-        'as' => 'generated::utbIabknBjMDHAHZ',
+        'as' => 'generated::1ByNXjbtr5v0nAVM',
       ),
       'fallback' => false,
       'defaults' => 

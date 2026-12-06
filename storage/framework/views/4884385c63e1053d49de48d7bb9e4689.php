@@ -88,7 +88,7 @@
                             <div class="col-4 col-md-4">
                                 <label class="form-label" for="treatment_title"><b>Title</b></label>
                                 <input class="<?php echo e(inputClass('treatment_title')); ?>" id="treatment_title" type="text"
-                                    name="treatment_title" maxlength="255" required
+                                    name="treatment_title" maxlength="255"
                                     value="<?php echo e(getValue('treatment_title', $record, 'Treatment Plan')); ?>"
                                     <?php echo e(inputAttrs('treatment_title', 'treatment_title')); ?>>
                                 <?php $__errorArgs = ['treatment_title'];

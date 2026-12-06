@@ -136,3 +136,16 @@ if (! function_exists('getChecked')) {
         return getSelected($optionValue, $key, $objData, $default, 'checked');
     }
 }
+
+if (! function_exists('getPricriptionLine')) {
+    function getPricriptionLine($details): string
+    {
+        $duration = '';
+        if (($details?->duration_unit ?? null) === 'long_ago') {
+            $duration = 'Long time ago';
+        } elseif (filled($details?->duration ?? null)) {
+            $duration = trim('for '.$details->duration.' '.($details->duration_unit ?? ''));
+        }
+        return $details->name.' '.$duration. ' '.($details?->notes ?? '');
+    }
+}

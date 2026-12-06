@@ -58,6 +58,7 @@
                     <caption class="visually-hidden">Patient investigations with patient, Doctor, and payment details</caption>
                     <thead>
                         <tr>
+                            <th class="text-end" scope="col">Actions</th>
                             <th scope="col">Date</th>
                             <th scope="col">Invoce</th>
                             <th scope="col">Patient</th>
@@ -67,12 +68,28 @@
                             <th class="text-end" scope="col">Current payable</th>
                             <th class="text-end" scope="col">Current paid</th>
                             <th class="text-end" scope="col">Current due</th>
-                            <th class="text-end" scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($records as $patient_investigation)
                             <tr>
+                                <td>
+                                    <div class="d-flex justify-content-end gap-2 text-nowrap">
+                                        @can('view', $patient_investigation)
+                                            <a class="btn btn-outline-primary btn-sm app-action-button" href="{{ route($routePrefix.'.show', $patient_investigation) }}" aria-label="Print investigation invoice #{{ $patient_investigation->id }}" title="Print invoice"><i class="fa-solid fa-print" aria-hidden="true"></i></a>
+                                        @endcan
+                                        @can('update', $patient_investigation)
+                                            <a class="btn btn-outline-secondary btn-sm app-action-button" href="{{ route($routePrefix.'.edit', $patient_investigation) }}" aria-label="Edit investigation #{{ $patient_investigation->id }}" title="Edit"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
+                                        @endcan
+                                        @can('delete', $patient_investigation)
+                                            <form class="d-inline-flex" action="{{ route($routePrefix.'.destroy', $patient_investigation) }}" method="POST" data-confirm="Delete this investigation? This cannot be undone.">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button class="btn btn-outline-danger btn-sm app-action-button" type="submit" aria-label="Delete investigation #{{ $patient_investigation->id }}" title="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                                            </form>
+                                        @endcan
+                                    </div>
+                                </td>
                                 <td class="small text-nowrap">
 
                                     {{ $patient_investigation->entry_date?->format('d M Y') }}
@@ -103,23 +120,7 @@
                                     @endif --}}
                                 </td>
 
-                                <td>
-                                    <div class="d-flex justify-content-end gap-2 text-nowrap">
-                                        @can('view', $patient_investigation)
-                                            <a class="btn btn-outline-primary btn-sm app-action-button" href="{{ route($routePrefix.'.show', $patient_investigation) }}" aria-label="Print investigation invoice #{{ $patient_investigation->id }}" title="Print invoice"><i class="fa-solid fa-print" aria-hidden="true"></i></a>
-                                        @endcan
-                                        @can('update', $patient_investigation)
-                                            <a class="btn btn-outline-secondary btn-sm app-action-button" href="{{ route($routePrefix.'.edit', $patient_investigation) }}" aria-label="Edit investigation #{{ $patient_investigation->id }}" title="Edit"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
-                                        @endcan
-                                        @can('delete', $patient_investigation)
-                                            <form class="d-inline-flex" action="{{ route($routePrefix.'.destroy', $patient_investigation) }}" method="POST" data-confirm="Delete this investigation? This cannot be undone.">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button class="btn btn-outline-danger btn-sm app-action-button" type="submit" aria-label="Delete investigation #{{ $patient_investigation->id }}" title="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
-                                            </form>
-                                        @endcan
-                                    </div>
-                                </td>
+
                             </tr>
                         @endforeach
                     </tbody>
