@@ -58,7 +58,8 @@ class PublicInvoiceController
             ->whereNotNull('issued_at')
             ->firstOrFail();
         abort_unless(
-            $invoice->isPayable()
+            $invoice->issued_at !== null
+                && $invoice->status !== Invoice::STATUS_VOID
                 && (int) $checkout->invoice_id === (int) $invoice->getKey()
                 && (int) $checkout->active_invoice_id === (int) $invoice->getKey()
                 && $checkout->status === CheckoutAttempt::STATUS_READY

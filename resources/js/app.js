@@ -1812,7 +1812,7 @@ function initializeInvoicePaymentModal(modal) {
     });
 }
 
-function initializePublicCheckoutStatus(form) {
+function initializeCheckoutAutoStatus(form) {
     const key = `public-checkout-status:${form.dataset.attemptId}`;
     const windowDuration = 60000;
     const maximumChecks = 4;
@@ -2284,7 +2284,7 @@ $(() => {
     $('[data-due-collection-form]').each((_, form) => initializeDueCollectionForm(form));
     $('[data-invoice-editor]').each((_, editor) => initializeInvoiceEditor(editor));
     $('[data-invoice-payment-modal]').each((_, modal) => initializeInvoicePaymentModal(modal));
-    $('[data-public-checkout-auto-status]').each((_, form) => initializePublicCheckoutStatus(form));
+    $('[data-checkout-auto-status]').each((_, form) => initializeCheckoutAutoStatus(form));
     $('[data-manual-method-editor]').each((_, editor) => initializeManualPaymentEditor(editor));
     $('[data-payment-provider]').each((_, select) => initializePaymentProvider(select));
     $('#deployment-form').each((_, form) => initializeDeploymentForm(form));

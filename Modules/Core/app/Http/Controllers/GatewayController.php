@@ -29,17 +29,14 @@ class GatewayController extends Controller
             ],
         };
 
-        return redirect()
-            ->to($attempt->return_url)
-            ->with($flashKey, $message);
+        return redirect()->to($attempt->return_url)->with($flashKey, $message);
     }
 
     public function notify(Request $request, string $gateway, string $token, CheckoutService $payments): JsonResponse
     {
         $attempt = $payments->verify($gateway, $token, $this->callbackValues($request));
 
-        return response()
-            ->json([
+        return response()->json([
                 'received' => true,
                 'status' => $attempt->status,
             ]);

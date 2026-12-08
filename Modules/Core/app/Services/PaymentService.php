@@ -57,17 +57,44 @@ class PaymentService
                 return $existing;
             }
 
-            $checkoutId = CheckoutAttempt::where('active_invoice_id', $invoice->getKey())->lockForUpdate()->value('id');
+            $checkoutId = $values['checkout_id'] ?? null;
+            $checkout = $checkoutId === null
+                ? null
+                : CheckoutAttempt::whereKey($checkoutId)
+                    ->where('invoice_id', $invoice->getKey())
+                    ->where('active_invoice_id', $invoice->getKey())
+                    ->lockForUpdate()
+                    ->first();
+            $isGatewaySettlement = $values['provider'] !== 'manual' && $checkout !== null;
 
-            if ($checkoutId !== null && $checkoutId !== ($values['checkout_id'] ?? null)) {
+            if ($checkoutId !== null && ($checkout === null || $checkout->provider !== $values['provider'])) {
+                throw ValidationException::withMessages(['invoice_id' => 'This checkout is no longer available for payment recording.']);
+            }
+
+            if ($values['provider'] !== 'manual' && ! $isGatewaySettlement) {
+                throw ValidationException::withMessages(['invoice_id' => 'A verified gateway checkout is required to record this payment.']);
+            }
+
+            if ($checkoutId === null && CheckoutAttempt::where('active_invoice_id', $invoice->getKey())->exists()) {
                 throw ValidationException::withMessages(['invoice_id' => 'Complete or review the pending checkout first.']);
             }
 
-            if (! $invoice->isPayable() || $values['amount_minor'] < 1
-                || $values['amount_minor'] > $invoice->outstandingMinor()) {
+            if ($isGatewaySettlement && (
+                $checkout->status !== CheckoutAttempt::STATUS_READY
+                || $checkout->currency !== $invoice->currency
+                || $checkout->amount_minor !== $values['amount_minor'] + $values['extra_charge_minor']
+                || $invoice->issued_at === null
+                || $invoice->status === Invoice::STATUS_VOID
+            )) {
+                throw ValidationException::withMessages(['invoice_id' => 'The verified checkout does not match an issued invoice.']);
+            }
+
+            if ($values['amount_minor'] < 1 || (! $isGatewaySettlement
+                && (! $invoice->isPayable() || $values['amount_minor'] > $invoice->outstandingMinor()))) {
                 throw ValidationException::withMessages(['amount' => 'Select an unpaid invoice and enter an amount within its remaining balance.']);
             }
 
+            $wasFullyPaid = $invoice->paid_minor >= $invoice->total_minor;
             $payment = (new Payment)->forceFill([
                 'invoice_id' => $invoice->getKey(),
                 'tenant_id' => $invoice->tenant_id,
@@ -85,10 +112,10 @@ class PaymentService
             $payment->save();
 
             $invoice->paid_minor += $payment->amount_minor;
-            $invoice->status = $invoice->paid_minor === $invoice->total_minor ? Invoice::STATUS_PAID : Invoice::STATUS_PARTIALLY_PAID;
+            $invoice->status = $invoice->paid_minor >= $invoice->total_minor ? Invoice::STATUS_PAID : Invoice::STATUS_PARTIALLY_PAID;
             $invoice->save();
 
-            if ($subscription !== null && $invoice->status === Invoice::STATUS_PAID) {
+            if ($subscription !== null && ! $wasFullyPaid && $invoice->status === Invoice::STATUS_PAID) {
                 app(SubscriptionService::class)->activateFromInvoice($subscription, $invoice);
             }
 

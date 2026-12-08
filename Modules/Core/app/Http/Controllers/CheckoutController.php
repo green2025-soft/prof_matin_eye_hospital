@@ -36,7 +36,13 @@ class CheckoutController extends BaseController
     public function reconcile(Request $request, Invoice $invoice, CheckoutAttempt $checkout, CheckoutService $payments): RedirectResponse
     {
         $actor = $request->user('web');
-        abort_unless($actor instanceof Account && app(BillingPolicy::class)->pay($actor, $invoice), 403);
+        abort_unless(
+            $actor instanceof Account
+                && app(BillingPolicy::class)->view($actor)
+                && $invoice->issued_at !== null
+                && $invoice->status !== Invoice::STATUS_VOID,
+            403,
+        );
         abort_unless(
             (int) $checkout->invoice_id === (int) $invoice->getKey()
                 && (int) $checkout->active_invoice_id === (int) $invoice->getKey()
@@ -49,12 +55,16 @@ class CheckoutController extends BaseController
         $message = match ($attempt->status) {
             CheckoutAttempt::STATUS_PAID => 'Payment confirmed. Thank you.',
             CheckoutAttempt::STATUS_FAILED => 'The provider confirmed that payment did not complete. You can try again now.',
-            default => 'The gateway has not confirmed the result. The invoice and workspace access are unchanged; check again or resume checkout.',
+            default => null,
         };
 
-        return redirect()
-            ->route('tenantcore.billing.show', $invoice)
-            ->with($attempt->status === CheckoutAttempt::STATUS_PAID ? 'status' : 'warning', $message);
+        $response = redirect()->route('tenantcore.billing.show', $invoice);
+
+        if ($message === null) {
+            return $response;
+        }
+
+        return $response->with($attempt->status === CheckoutAttempt::STATUS_PAID ? 'status' : 'warning', $message);
     }
 
     public function approve(PaymentReviewRequest $request, CheckoutAttempt $checkout, CheckoutService $payments): RedirectResponse

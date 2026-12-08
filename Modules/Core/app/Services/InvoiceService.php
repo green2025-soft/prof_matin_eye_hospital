@@ -347,7 +347,7 @@ class InvoiceService
             ->withoutEagerLoads()
             ->reorder()
             ->select('currency')
-            ->selectRaw('COUNT(*) as invoice_count, SUM(total_minor) as total, SUM(paid_minor) as paid, SUM(total_minor - paid_minor) as balance')
+            ->selectRaw('COUNT(*) as invoice_count, SUM(total_minor) as total, SUM(paid_minor) as paid, SUM(GREATEST(total_minor - paid_minor, 0)) as balance')
             ->whereIn('status', [Invoice::STATUS_ISSUED, Invoice::STATUS_PARTIALLY_PAID, Invoice::STATUS_PAID])
             ->groupBy('currency')
             ->orderBy('currency')

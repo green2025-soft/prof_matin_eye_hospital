@@ -120,8 +120,8 @@ class InvoiceController extends BaseController
     {
         $data = $invoices->showData($request->user('web'), $invoice);
         $data['customer']['address'] = $invoice?->tenant?->address??'';
-        
 
+        
         return view('core::invoices.show', $data);
     }
 

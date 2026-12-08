@@ -26,9 +26,7 @@ class CheckoutService
     public function options(Account $actor, Invoice $invoice): array
     {
         $canPay = $this->policy->pay($actor, $invoice);
-        $checkoutAction = $canPay
-            ? route('tenantcore.billing.checkouts.store', ['invoice' => $invoice->getKey()])
-            : '';
+        $checkoutAction = $canPay ? route('tenantcore.billing.checkouts.store', ['invoice' => $invoice->getKey()]) : '';
 
         return $this->optionsForInvoice($invoice, $canPay, $checkoutAction);
     }
@@ -52,11 +50,7 @@ class CheckoutService
         $preferredProvider = Setting::values('billing', 'central')['default_payment_method'] ?? 'manual';
 
         if ($canPay) {
-            $settings = Setting::on('central')
-                ->whereIn('group', $available)
-                ->where('data->enabled', true)
-                ->orderBy('id')
-                ->get(['group', 'data']);
+            $settings = Setting::on('central')->whereIn('group', $available)->where('data->enabled', true)->orderBy('id')->get(['group', 'data']);
 
             foreach ($settings as $setting) {
                 $values = $setting->publicValues();
@@ -78,20 +72,25 @@ class CheckoutService
         }
 
         $active = $canPay ? CheckoutAttempt::where('active_invoice_id', $invoice->getKey())
+            ->orderByDesc('id')
             ->first(['id', 'provider', 'status', 'redirect_url', 'submitted_reference', 'amount_minor', 'extra_charge_minor', 'created_at']) : null;
+
+        if ($active !== null && $active->provider !== 'manual') {
+            unset($providers['manual']);
+            $manualInstructions = '';
+            $manualMethods = [];
+        }
 
         return [
             'canPay' => $canPay,
             'providers' => $providers,
-            'defaultProvider' => isset($providers[$preferredProvider])
-                ? $preferredProvider
-                : (isset($providers['manual']) ? 'manual' : array_key_first($providers)),
+            'defaultProvider' => isset($providers[$preferredProvider]) ? $preferredProvider : (isset($providers['manual']) ? 'manual' : array_key_first($providers)),
             'manualInstructions' => $manualInstructions,
             'manualMethods' => $manualMethods,
             'activeAttempt' => $active === null ? null : [
                 'id' => $active->getKey(),
-                'canCheck' => $active->status === CheckoutAttempt::STATUS_READY
-                    && $active->provider !== 'manual',
+                'provider' => $active->provider,
+                'canCheck' => $active->status === CheckoutAttempt::STATUS_READY && $active->provider !== 'manual',
                 'reference' => $active->submitted_reference,
                 'url' => $active->status === CheckoutAttempt::STATUS_READY ? $active->redirect_url : null,
                 'extraCharge' => Money::decimal($active->extra_charge_minor),
@@ -136,9 +135,7 @@ class CheckoutService
         }
 
         $this->assertEnvironment($settings);
-        $manualMethod = $provider === 'manual'
-            ? $this->manualMethod($settings, $values['manual_method_id'] ?? null)
-            : null;
+        $manualMethod = $provider === 'manual'? $this->manualMethod($settings, $values['manual_method_id'] ?? null) : null;
         $paymentAmount = Money::minor($values['amount']);
 
         $attempt = $invoice->locked(function (Invoice $current) use ($actor, $publicToken, $values, $provider, $settings, $manualMethod, $paymentAmount): CheckoutAttempt {
@@ -153,15 +150,18 @@ class CheckoutService
             }
 
             $active = CheckoutAttempt::where('active_invoice_id', $current->getKey())
+                ->orderByDesc('id')
                 ->lockForUpdate()
                 ->first();
 
             if ($active !== null) {
-                if ($active->provider !== $provider || $active->status === CheckoutAttempt::STATUS_CREATING) {
+                if ($provider !== 'manual' && $active->provider !== 'manual') {
+                    $active = null;
+                } elseif ($active->provider !== $provider || $active->status === CheckoutAttempt::STATUS_CREATING) {
                     throw ValidationException::withMessages(['provider' => 'A payment request already exists for this invoice. Resume it or wait for its result.']);
+                } else {
+                    return $active;
                 }
-
-                return $active;
             }
 
             $attempt = new CheckoutAttempt;

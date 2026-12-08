@@ -175,23 +175,25 @@
             <h2 class="h5" id="payment-title">Pay This Invoice</h2>
             <p class="text-secondary small">Amount Due: <strong>{{ $invoice->currency }} {{ $balance }}</strong></p>
 
-            @if ($checkout['activeAttempt'])
+            @if ($checkout['activeAttempt'] && $checkout['activeAttempt']['provider'] === 'manual')
                 <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
                 <p class="small">Extra Charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }} · Total Payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
                 @if ($checkout['activeAttempt']['reference'])
                     <p class="small mb-0">Reference: {{ $checkout['activeAttempt']['reference'] }}</p>
                 @endif
-                @if ($checkout['activeAttempt']['url'])
-                    <a class="btn btn-primary mt-2" href="{{ $checkout['activeAttempt']['url'] }}">Resume checkout</a>
+            @else
+                @if ($checkout['activeAttempt'])
+                    <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
+                    <p class="small">Extra Charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }} · Total Payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
+                    @if ($checkout['activeAttempt']['canCheck'])
+                        <p class="form-text mb-0">You can start another gateway payment now. Successful gateway payments are recorded automatically.</p>
+                        <form class="d-none" action="{{ route('tenantcore.billing.checkouts.status', [$invoice, $checkout['activeAttempt']['id']]) }}"
+                            method="POST" data-checkout-auto-status data-attempt-id="{{ $checkout['activeAttempt']['id'] }}" aria-hidden="true">
+                            @csrf
+                        </form>
+                    @endif
                 @endif
-                @if ($checkout['activeAttempt']['canCheck'])
-                    <form class="mt-2" action="{{ route('tenantcore.billing.checkouts.status', [$invoice, $checkout['activeAttempt']['id']]) }}" method="POST">
-                        @csrf
-                        <button class="btn btn-outline-primary" type="submit">Check payment status</button>
-                    </form>
-                    <p class="form-text mb-0">If you canceled the gateway payment, check its status here. A new payment is available after the provider confirms failure.</p>
-                @endif
-            @elseif ($checkout['providers'] !== [])
+                @if ($checkout['providers'] !== [])
                 <form action="{{ $checkout['checkoutAction'] }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     <div class="row g-3">
@@ -227,12 +229,13 @@
                         <div class="col-12">
                             <p class="small mb-1">Payment Gateway Fees: {{ $invoice->currency }} <span data-payment-extra-charge>{{ $checkout['providers'][$checkout['defaultProvider']]['extraCharge'] }}</span></p>
                             <p class="fw-semibold">Total Payment: {{ $invoice->currency }} <span data-payment-total>{{ $checkout['providers'][$checkout['defaultProvider']]['total'] }}</span></p>
-                            <button class="btn btn-primary" type="submit">Pay</button>
+                            <button class="btn btn-primary" type="submit">Payment</button>
                         </div>
                     </div>
                 </form>
-            @else
-                <p class="mb-0 text-secondary">No payment methods are enabled. Contact the platform administrator.</p>
+                @else
+                    <p class="mb-0 text-secondary">No payment methods are enabled. Contact the platform administrator.</p>
+                @endif
             @endif
         </section>
     @endif

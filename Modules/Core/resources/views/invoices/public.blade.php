@@ -95,19 +95,25 @@
                     <h2 class="h5" id="public-payment-heading">Pay Invoice</h2>
                     <p class="text-body-secondary">Outstanding Balance: <strong>{{ $invoice->currency }} {{ $balance }}</strong></p>
 
-                    @if ($checkout['activeAttempt'])
+                    @if ($checkout['activeAttempt'] && $checkout['activeAttempt']['provider'] === 'manual')
                         <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
                         <p class="small">Extra charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }}
                             · Total payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
-                        @if ($checkout['activeAttempt']['canCheck'])
-                            <p class="form-text mb-0">We will check the gateway status automatically. The payment form will return when the provider confirms cancellation or failure.</p>
+                    @else
+                        @if ($checkout['activeAttempt'])
+                            <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
+                            <p class="small">Extra charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }}
+                                · Total payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
+                        @endif
+                        @if ($checkout['activeAttempt'] && $checkout['activeAttempt']['canCheck'])
+                            <p class="form-text mb-0">You can start another gateway payment now. Successful gateway payments are recorded automatically.</p>
                             <form class="d-none" action="{{ route('core.public-invoices.checkout-status', [$token, $checkout['activeAttempt']['id']]) }}"
-                                method="POST" data-public-checkout-auto-status data-attempt-id="{{ $checkout['activeAttempt']['id'] }}" aria-hidden="true">
+                                method="POST" data-checkout-auto-status data-attempt-id="{{ $checkout['activeAttempt']['id'] }}" aria-hidden="true">
                                 @csrf
                             </form>
                         @endif
-                    @elseif ($checkout['providers'] !== [])
-                        <form action="{{ $checkout['checkoutAction'] }}" method="POST" enctype="multipart/form-data">
+                        @if ($checkout['providers'] !== [])
+                            <form action="{{ $checkout['checkoutAction'] }}" method="POST" enctype="multipart/form-data">
                             @csrf
                             <div class="mb-3">
                                 <label class="form-label" for="public-payment-amount">Amount to Pay</label>
@@ -135,9 +141,10 @@
                             <p class="small mb-1">Payment Gateway Fees: {{ $invoice->currency }} <span data-payment-extra-charge>{{ $checkout['providers'][$checkout['defaultProvider']]['extraCharge'] }}</span></p>
                             <p class="fw-semibold">Total Payment: {{ $invoice->currency }} <span data-payment-total>{{ $checkout['providers'][$checkout['defaultProvider']]['total'] }}</span></p>
                             <button class="btn btn-primary" type="submit">Payment</button>
-                        </form>
-                    @else
-                        <p class="mb-0 text-body-secondary">No payment methods are currently available.</p>
+                            </form>
+                        @else
+                            <p class="mb-0 text-body-secondary">No payment methods are currently available.</p>
+                        @endif
                     @endif
                 </section>
             @else
