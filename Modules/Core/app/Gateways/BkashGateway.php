@@ -17,19 +17,33 @@ final class BkashGateway extends BaseGateway
     public function start(CheckoutAttempt $attempt, #[\SensitiveParameter] array $settings, string $callbackUrl): GatewayCheckout
     {
         $this->assertCurrency($attempt);
-        $response = $this->request($this->authorized($settings), 'POST', $this->baseUrl($settings).'/create', [
-            'mode' => '0011',
+        $legacy = $this->usesLegacyApi($settings);
+        $payload = [
             'payerReference' => (string) $attempt->invoice->tenant_id,
             'callbackURL' => $callbackUrl,
             'amount' => Money::decimal($attempt->amount_minor),
             'currency' => 'BDT',
             'intent' => 'sale',
             'merchantInvoiceNumber' => $attempt->reference,
-        ]);
-        $reference = $response['paymentID'] ?? null;
-        $url = $response['bkashURL'] ?? null;
+        ];
 
-        if (($response['statusCode'] ?? null) !== '0000' || ! is_string($reference) || $reference === '' || ! is_string($url) || $url === '') {
+        if ($legacy) {
+            $payload['mode'] = '0011';
+        }
+
+        $response = $this->request(
+            $this->authorized($settings),
+            'POST',
+            $this->baseUrl($settings).($legacy ? '/create' : '/payment/create'),
+            $payload,
+        );
+        $reference = $legacy ? ($response['paymentID'] ?? null) : ($response['paymentId'] ?? null);
+        $url = $response['bkashURL'] ?? null;
+        $validResponse = $legacy
+            ? ($response['statusCode'] ?? null) === '0000'
+            : ($response['transactionStatus'] ?? null) === 'Initiated';
+
+        if (! $validResponse || ! is_string($reference) || $reference === '' || ! is_string($url) || $url === '') {
             throw ValidationException::withMessages(['gateway' => 'bKash could not initialize this payment. Check the merchant configuration.']);
         }
 
@@ -39,43 +53,52 @@ final class BkashGateway extends BaseGateway
     public function verify(CheckoutAttempt $attempt, #[\SensitiveParameter] array $settings, array $callback): GatewayVerification
     {
         $this->assertCurrency($attempt);
+        $legacy = $this->usesLegacyApi($settings);
 
         if (! is_string($attempt->provider_reference) || $attempt->provider_reference === '') {
             throw ValidationException::withMessages(['gateway' => 'This checkout has no bKash payment reference.']);
         }
 
         $http = $this->authorized($settings);
-        $queryUrl = $this->baseUrl($settings).'/payment/status';
-        $values = ['paymentID' => $attempt->provider_reference];
+        $queryUrl = $this->baseUrl($settings).($legacy ? '/payment/status' : '/query/payment');
+        $values = $legacy
+            ? ['paymentID' => $attempt->provider_reference]
+            : ['paymentId' => $attempt->provider_reference];
         $response = $this->request($http, 'POST', $queryUrl, $values);
+        $this->assertPaymentResponse($response);
+        $responsePaymentId = $legacy ? ($response['paymentID'] ?? null) : ($response['paymentId'] ?? null);
 
         if (in_array($response['transactionStatus'] ?? null, ['Initiated', 'Pending'], true)
             && ($callback['status'] ?? null) === 'success'
             && ($callback['paymentID'] ?? null) === $attempt->provider_reference) {
             try {
-                $this->request($http, 'POST', $this->baseUrl($settings).'/execute', $values);
+                $this->request($http, 'POST', $this->baseUrl($settings).($legacy ? '/execute' : '/payment/execute'), $values);
             } catch (ValidationException) {
                 // An execute timeout can follow a successful debit. Query before deciding its result.
             }
 
             $response = $this->request($http, 'POST', $queryUrl, $values);
+            $this->assertPaymentResponse($response);
+            $responsePaymentId = $legacy ? ($response['paymentID'] ?? null) : ($response['paymentId'] ?? null);
         }
 
         $status = $response['transactionStatus'] ?? null;
 
         if ($status !== 'Completed') {
-            $failed = ($response['paymentID'] ?? null) === $attempt->provider_reference
+            $failed = $responsePaymentId === $attempt->provider_reference
                 && in_array($status, ['Failed', 'Cancelled', 'Canceled', 'Expired'], true);
 
             return new GatewayVerification($failed ? 'failed' : 'pending');
         }
 
-        $reference = $response['trxID'] ?? null;
-        $merchantReference = $response['merchantInvoiceNumber'] ?? null;
+        $reference = $legacy ? ($response['trxID'] ?? null) : ($response['trxId'] ?? null);
+        $merchantReference = $legacy
+            ? ($response['merchantInvoiceNumber'] ?? null)
+            : ($response['merchantInvoice'] ?? $response['merchantInvoiceNumber'] ?? null);
         $amount = $response['amount'] ?? null;
 
-        if (($response['statusCode'] ?? null) !== '0000'
-            || ($response['paymentID'] ?? null) !== $attempt->provider_reference
+        if (($legacy && ($response['statusCode'] ?? null) !== '0000')
+            || $responsePaymentId !== $attempt->provider_reference
             || ($response['currency'] ?? null) !== 'BDT'
             || ! is_string($reference) || $reference === '' || ! is_scalar($amount)
             || ! is_string($merchantReference) || ! hash_equals($attempt->reference, $merchantReference)) {
@@ -97,7 +120,7 @@ final class BkashGateway extends BaseGateway
 
     private function authorized(#[\SensitiveParameter] array $settings): PendingRequest
     {
-        $key = 'gateway:bkash:'.hash('sha256', json_encode(Arr::only($settings, ['sandbox', 'app_key', 'app_secret', 'username', 'password']), JSON_THROW_ON_ERROR));
+        $key = 'gateway:bkash:'.hash('sha256', json_encode(Arr::only($settings, ['api_version', 'sandbox', 'app_key', 'app_secret', 'username', 'password']), JSON_THROW_ON_ERROR));
         $encryptedToken = Cache::get($key);
         $token = null;
 
@@ -110,10 +133,15 @@ final class BkashGateway extends BaseGateway
         }
 
         if (! is_string($token) || $token === '') {
-            $response = $this->request($this->http()->withHeaders(['username' => $settings['username'], 'password' => $settings['password']]), 'POST', $this->baseUrl($settings).'/token/grant', [
-                'app_key' => $settings['app_key'],
-                'app_secret' => $settings['app_secret'],
-            ]);
+            $response = $this->request(
+                $this->http()->withHeaders(['username' => $settings['username'], 'password' => $settings['password']]),
+                'POST',
+                $this->baseUrl($settings).($this->usesLegacyApi($settings) ? '/token/grant' : '/auth/grant-token'),
+                [
+                    'app_key' => $settings['app_key'],
+                    'app_secret' => $settings['app_secret'],
+                ],
+            );
             $token = $response['id_token'] ?? null;
 
             if (($response['statusCode'] ?? null) !== '0000' || ! is_string($token) || $token === '') {
@@ -130,7 +158,23 @@ final class BkashGateway extends BaseGateway
 
     private function baseUrl(#[\SensitiveParameter] array $settings): string
     {
-        return ($settings['sandbox'] ? 'https://tokenized.sandbox.bka.sh' : 'https://tokenized.pay.bka.sh').'/v1.2.0-beta/tokenized/checkout';
+        $host = $settings['sandbox'] ? 'https://tokenized.sandbox.bka.sh' : 'https://tokenized.pay.bka.sh';
+
+        return $host.($this->usesLegacyApi($settings)
+            ? '/v1.2.0-beta/tokenized/checkout'
+            : '/v2/tokenized-checkout');
+    }
+
+    private function usesLegacyApi(#[\SensitiveParameter] array $settings): bool
+    {
+        return ($settings['api_version'] ?? 'v1') === 'v1';
+    }
+
+    private function assertPaymentResponse(array $response): void
+    {
+        if (isset($response['externalCode']) || isset($response['errorMessageEn'])) {
+            throw ValidationException::withMessages(['gateway' => 'bKash could not confirm this payment. Check its status before trying again.']);
+        }
     }
 
     private function assertCurrency(CheckoutAttempt $attempt): void

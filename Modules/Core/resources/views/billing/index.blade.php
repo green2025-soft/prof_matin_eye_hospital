@@ -5,14 +5,13 @@
 @section('content')
     @include('core::partials.heading', [
         'title' => $pageTitle,
-        'description' => 'Review your subscription, invoices, and payment submissions.',
     ])
 
     @if ($currentSubscription)
-        <section class="app-card p-3 p-md-4 mb-4" aria-labelledby="subscription-heading">
+        <section class="app-card p-3 p-md-3 mb-3" aria-labelledby="subscription-heading">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
                 <div>
-                    <div class="small text-body-secondary mb-1">Current plan</div>
+                    <div class="small text-body-secondary mb-1">Current Plan</div>
                     <h2 class="h5 mb-0" id="subscription-heading">{{ $currentSubscription['planName'] }}</h2>
                 </div>
                 <span class="app-tag">{{ $currentSubscription['status'] }}</span>
@@ -62,13 +61,13 @@
     @include('core::invoices.summary')
 
     <section class="app-card overflow-hidden" aria-labelledby="billing-invoices-heading">
-        <div class="app-card-heading p-3 border-bottom">
+        {{-- <div class="app-card-heading p-3 border-bottom">
             <h2 class="h6 mb-0" id="billing-invoices-heading">Invoices</h2>
-        </div>
+        </div> --}}
         <form class="p-3 border-bottom" action="{{ route($routePrefix.'.index') }}" method="GET">
             <div class="row g-3 align-items-end">
                 <div class="col-md-5">
-                    <label class="form-label" for="search">Invoice number</label>
+                    <label class="form-label" for="search">Invoice Number</label>
                     <input class="{{ inputClass('search') }}" id="search" name="search" type="search"
                         value="{{ getValue('search', null, $filters['search'] ?? '') }}" placeholder="Number starts with..."
                         {{ inputAttrs('search') }}>
@@ -79,7 +78,7 @@
                 <div class="col-md-3">
                     <label class="form-label" for="status">Status</label>
                     <select class="{{ inputClass('status', 'form-select') }}" id="status" name="status" {{ inputAttrs('status') }}>
-                        <option value="">All statuses</option>
+                        <option value="">All Status</option>
                         @foreach ($filterOptions['status'] as $value => $label)
                             <option value="{{ $value }}" {{ getSelected($value, 'status', null, $filters['status'] ?? '') }}>
                                 {{ $label }}
@@ -107,6 +106,7 @@
                 'statusOptions' => $filterOptions['status'],
                 'invoiceRoutePrefix' => $invoiceRoutePrefix,
                 'showWorkspace' => false,
+                'canRecordPayment' => false,
             ])
         @endif
         @include('core::partials.pagination', ['paginator' => $records, 'filters' => $filters])

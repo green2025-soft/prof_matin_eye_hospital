@@ -7,6 +7,25 @@
         <h2>Welcome</h2>
         {{-- <p class="text-body-secondary mb-0">Sign in to continue.</p> --}}
     </div>
+    @if ($tenantLogin && $dueInvoices->isNotEmpty())
+        <section class="mb-4" aria-labelledby="outstanding-invoices-heading">
+            <h3 class="h6" id="outstanding-invoices-heading">Outstanding payment due</h3>
+            @foreach ($dueInvoices as $dueInvoice)
+                <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <p class="mb-0">
+                        Payment Due Month of {{ $dueInvoice->period_start?->format('F Y') ?? $dueInvoice->due_at?->format('F Y') ?? 'current period' }}.
+                        @if ($dueInvoice->due_at)
+                            Please Pay within {{ $dueInvoice->due_at->format('d-m-Y') }}.
+                        @else
+                            Please pay the outstanding balance.
+                        @endif
+                    </p>
+                    <a class="btn btn-warning btn-sm"
+                        href="{{ route('core.public-invoices.show', $dueInvoice->public_token) }}">View / Pay invoice</a>
+                </div>
+            @endforeach
+        </section>
+    @endif
     <form action="{{ route('auth.store') }}" method="POST">
         @csrf
         @if ($tenantLogin && count($accountTypes) > 1)

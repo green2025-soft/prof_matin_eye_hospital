@@ -13,18 +13,18 @@
             <h2 class="app-form-section-title" id="plan-details-heading">Plan details</h2>
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="name">Name <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="name">Package Name <span class="text-danger" aria-hidden="true">*</span></label>
                     <input class="{{ inputClass('name') }}" id="name" name="name" type="text" value="{{ getValue('name', $plan) }}" maxlength="255" required autofocus {{ inputAttrs('name') }}>
                     @error('name')<div class="invalid-feedback d-block" id="name-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="slug">Slug <span class="text-danger" aria-hidden="true">*</span></label>
-                    <input class="{{ inputClass('slug') }}" id="slug" name="slug" type="text" value="{{ getValue('slug', $plan) }}" maxlength="80" required {{ inputAttrs('slug') }}>
+                    <label class="form-label" for="slug">Slug </label>
+                    <input class="{{ inputClass('slug') }}" id="slug" name="slug" type="text" value="{{ getValue('slug', $plan) }}" maxlength="80"  {{ inputAttrs('slug') }}>
                     @error('slug')<div class="invalid-feedback d-block" id="slug-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-12">
                     <label class="form-label" for="description">Description</label>
-                    <textarea class="{{ inputClass('description') }}" id="description" name="description" rows="3" maxlength="5000" {{ inputAttrs('description') }}>{{ getValue('description', $plan) }}</textarea>
+                    <textarea class="{{ inputClass('description') }}" id="description" name="description" rows="1" maxlength="5000" {{ inputAttrs('description') }}>{{ getValue('description', $plan) }}</textarea>
                     @error('description')<div class="invalid-feedback d-block" id="description-error">{{ $message }}</div>@enderror
                 </div>
             </div>
@@ -44,7 +44,7 @@
                     @error('currency')<div class="invalid-feedback d-block" id="currency-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="billing_interval">Billing interval <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="billing_interval">Billing Type <span class="text-danger" aria-hidden="true">*</span></label>
                     <select class="{{ inputClass('billing_interval', 'form-select') }}" id="billing_interval" name="billing_interval" required {{ inputAttrs('billing_interval') }}>
                         @foreach ($intervals as $value => $label)<option value="{{ $value }}" {{ getSelected($value, 'billing_interval', $plan) }}>{{ $label }}</option>@endforeach
                     </select>
@@ -53,22 +53,22 @@
             </div>
         </section>
         <section class="app-form-section" aria-labelledby="plan-access-heading">
-            <h2 class="app-form-section-title" id="plan-access-heading">Access and limits</h2>
+            <h2 class="app-form-section-title" id="plan-access-heading">Access and Limits</h2>
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="trial_days">Trial days</label>
+                    <label class="form-label" for="trial_days">Trial Day</label>
                     <input class="{{ inputClass('trial_days') }}" id="trial_days" name="trial_days" type="number" value="{{ getValue('trial_days', $plan, 0) }}" min="0" max="365" required {{ inputAttrs('trial_days') }}>
                     @error('trial_days')<div class="invalid-feedback d-block" id="trial_days-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="user_limit">User limit</label>
+                    <label class="form-label" for="user_limit">User Limit</label>
                     <input class="{{ inputClass('user_limit') }}" id="user_limit" name="user_limit" type="number" value="{{ getValue('user_limit', $plan) }}" min="1" max="1000000" {{ inputAttrs('user_limit', null, 'user-limit-help') }}>
                     <p class="form-text" id="user-limit-help">Leave blank for unlimited users.</p>
                     @error('user_limit')<div class="invalid-feedback d-block" id="user_limit-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-12">
-                    <label class="form-label" for="features">Feature keys</label>
-                    <textarea class="{{ inputClass('features') }}" id="features" name="features" rows="4" maxlength="5000" {{ inputAttrs('features', null, 'features-help') }}>{{ getValue('features', null, $featuresText) }}</textarea>
+                    <label class="form-label" for="features">Feature Key</label>
+                    <textarea class="{{ inputClass('features') }}" id="features" name="features" rows="1" maxlength="5000" {{ inputAttrs('features', null, 'features-help') }}>{{ getValue('features', null, $featuresText) }}</textarea>
                     <p class="form-text" id="features-help">One lowercase feature key per line. Use letters, numbers, dots, underscores, or hyphens; start each key with a letter.</p>
                     @error('features')<div class="invalid-feedback d-block" id="features-error">{{ $message }}</div>@enderror
                 </div>

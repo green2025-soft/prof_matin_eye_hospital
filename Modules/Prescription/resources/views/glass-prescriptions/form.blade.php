@@ -179,8 +179,8 @@
         </div>
 
         <div class="d-flex flex-wrap gap-2 mt-3">
-            <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk me-2" aria-hidden="true"></i>{{ $submitLabel }} </button>
             <a class="btn btn-warning" href="{{ route($routePrefix.'.index') }}">Cancel</a>
+            <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk me-2" aria-hidden="true"></i>{{ $submitLabel }} </button>
         </div>
     </form>
 

@@ -24,7 +24,7 @@
 @endif
 @if ($layout['permissions']['roles.view'] ?? false)
     @include('core::partials.navigation-link', [
-        'label' => 'Role',
+        'label' => 'Create Role',
         'icon' => 'shield-halved',
         'url' => route('core.roles.index'),
         'active' => request()->routeIs('core.roles.*'),
@@ -32,7 +32,7 @@
 @endif
 @if ($layout['permissions']['permissions.view'] ?? false)
     @include('core::partials.navigation-link', [
-        'label' => 'Permission',
+        'label' => 'User Permission',
         'icon' => 'key',
         'url' => route('core.permissions.index'),
         'active' => request()->routeIs('core.permissions.*'),
@@ -40,7 +40,7 @@
 @endif
 @if ($layout['permissions']['plans.view'] ?? false)
     @include('core::partials.navigation-link', [
-        'label' => 'Plan',
+        'label' => 'Package Plan',
         'icon' => 'layer-group',
         'url' => route('core.plans.index'),
         'active' => request()->routeIs('core.plans.*'),
@@ -62,7 +62,7 @@
 @endif
 @if ($layout['permissions']['invoices.view'] ?? false)
     @include('core::partials.navigation-link', [
-        'label' => 'Invoice',
+        'label' => 'Tenant Invoice',
         'icon' => 'file-invoice-dollar',
         'url' => route('core.invoices.index'),
         'active' => request()->routeIs('core.invoices.*'),
@@ -70,7 +70,7 @@
 @endif
 @if ($layout['permissions']['payments.view'] ?? false)
     @include('core::partials.navigation-link', [
-        'label' => 'Payment',
+        'label' => 'Tenant Payment',
         'icon' => 'credit-card',
         'url' => route('core.payments.index'),
         'active' => request()->routeIs('core.payments.*'),
@@ -78,7 +78,7 @@
 @endif
 @if ($layout['permissions']['settings.view'] ?? false)
     @include('core::partials.navigation-link', [
-        'label' => 'Settings',
+        'label' => 'General Settings',
         'icon' => 'gear',
         'url' => route('core.settings.index'),
         'active' => request()->routeIs('core.settings.*'),

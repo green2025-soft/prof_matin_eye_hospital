@@ -21,8 +21,8 @@
             aria-label="Payment providers">
             <input name="group" type="hidden" value="payments">
             <button class="btn {{ $activeProvider === 'manual' ? 'btn-primary' : 'btn-outline-secondary' }}" type="submit" name="provider" value="manual" aria-pressed="{{ $activeProvider === 'manual' ? 'true' : 'false' }}">Manual</button>
-            <button class="btn {{ $activeProvider === 'sslcommerz' ? 'btn-primary' : 'btn-outline-secondary' }}" type="submit" name="provider" value="sslcommerz" aria-pressed="{{ $activeProvider === 'sslcommerz' ? 'true' : 'false' }}">SSLCommerz</button>
             <button class="btn {{ $activeProvider === 'bkash' ? 'btn-primary' : 'btn-outline-secondary' }}" type="submit" name="provider" value="bkash" aria-pressed="{{ $activeProvider === 'bkash' ? 'true' : 'false' }}">bKash</button>
+            <button class="btn {{ $activeProvider === 'sslcommerz' ? 'btn-primary' : 'btn-outline-secondary' }}" type="submit" name="provider" value="sslcommerz" aria-pressed="{{ $activeProvider === 'sslcommerz' ? 'true' : 'false' }}">SSLCommerz</button>
             <button class="btn {{ $activeProvider === 'nagad' ? 'btn-primary' : 'btn-outline-secondary' }}" type="submit" name="provider" value="nagad" aria-pressed="{{ $activeProvider === 'nagad' ? 'true' : 'false' }}">Nagad</button>
             <button class="btn {{ $activeProvider === 'eps' ? 'btn-primary' : 'btn-outline-secondary' }}" type="submit" name="provider" value="eps" aria-pressed="{{ $activeProvider === 'eps' ? 'true' : 'false' }}">EPS</button>
         </form>

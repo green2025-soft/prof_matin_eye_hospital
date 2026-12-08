@@ -24,11 +24,29 @@ class EnsureActiveSubscription
         $request->attributes->set('application_subscription', $subscription);
 
         if (! $subscription?->isUsable()) {
-            abort_if($request->expectsJson(), 403, 'An active subscription is required.');
+            $message = 'Workspace access is paused because a subscription payment is required. Review Billing to pay the outstanding invoice.';
 
-            return redirect()
-                ->route('tenantcore.billing.index')
-                ->with('warning', 'Your subscription needs attention. Review Billing to restore workspace access.');
+            $invoice = $subscription?->outstandingInvoice();
+
+            if ($invoice !== null) {
+                $dueAt = $invoice->due_at?->format('d M Y');
+
+                if ($dueAt === null) {
+                    $message = 'A subscription payment is required to continue. Pay the outstanding invoice to restore workspace access.';
+                } elseif ($invoice->due_at->isBefore(today())) {
+                    $message = "The subscription invoice was due on {$dueAt}. Pay it to restore workspace access.";
+                } else {
+                    $message = "A subscription payment is required by {$dueAt}. Pay the invoice to continue.";
+                }
+            }
+
+            abort_if($request->expectsJson(), 403, $message);
+
+            $destination = $invoice === null
+                ? redirect()->route('tenantcore.billing.index')
+                : redirect()->route('tenantcore.billing.show', $invoice);
+
+            return $destination->with('warning', $message);
         }
 
         return $next($request);

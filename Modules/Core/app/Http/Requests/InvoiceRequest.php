@@ -14,8 +14,11 @@ class InvoiceRequest extends BaseRequest
 
     public function authorize(): bool
     {
+        $record = $this->record();
+
         return parent::authorize() && ($this->input('status') !== Invoice::STATUS_ISSUED
-            || Gate::allows('issue', $this->record() ?? new Invoice));
+            || ($record instanceof Invoice && ! $record->isDraft())
+            || Gate::allows('issue', $record ?? new Invoice));
     }
 
     public function rules(): array

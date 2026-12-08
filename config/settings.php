@@ -1,13 +1,14 @@
 <?php
 
-$chargeRules = ['required', 'string', 'regex:/\A\d{1,10}(?:\.\d{1,2})?\z/'];
+$chargeRules = ['required', 'string', 'numeric', 'between:0,100', 'decimal:0,2'];
 $prescriptionMarginRules = ['nullable', 'string', 'numeric', 'between:0,50', 'decimal:0,2'];
 $prescriptionPaperDimensionRules = ['required', 'string', 'numeric', 'between:50,1000', 'decimal:0,2'];
 $smsTemplateRules = ['required', 'string', 'max:1600'];
-$gatewayDefaults = ['enabled' => false, 'sandbox' => true, 'extra_charge' => '0.00'];
+$gatewayDefaults = ['enabled' => false, 'sandbox' => true, 'display_name' => '', 'extra_charge' => '0.00'];
 $gatewayRules = [
     'enabled' => ['required', 'boolean'],
     'sandbox' => ['required', 'boolean'],
+    'display_name' => ['nullable', 'string', 'max:80'],
     'extra_charge' => $chargeRules,
 ];
 
@@ -197,7 +198,7 @@ return [
         ],
         'company' => ['label' => 'Company', 'description' => 'Organization contact details and tax identification.', 'icon' => 'building'],
         'branding' => ['label' => 'Branding', 'description' => 'The name, tagline, logo, and favicon shown in your workspace.', 'icon' => 'palette'],
-        'billing' => ['label' => 'Billing', 'description' => 'Invoice currency, numbering prefix, and payment instructions.', 'icon' => 'file-invoice-dollar'],
+        'billing' => ['label' => 'Billing', 'description' => 'Invoice currency, numbering, payment instructions, and renewal invoice timing.', 'icon' => 'file-invoice-dollar'],
         'general' => ['label' => 'General', 'description' => 'Workspace timezone and language preferences.', 'icon' => 'sliders'],
         'email' => ['label' => 'Email', 'description' => 'SMTP delivery and sender identity for this workspace.', 'icon' => 'envelope'],
         'hospital' => [
@@ -213,16 +214,16 @@ return [
             'route' => 'pharmacy.settings.index',
         ],
         'sms' => ['label' => 'SMS', 'description' => 'Configure an HTTP SMS provider and map its API fields.', 'icon' => 'comment-sms'],
-        'manual' => ['label' => 'Manual payment', 'description' => 'Manual payment availability, customer instructions, and a fixed extra charge.', 'icon' => 'money-bill-transfer'],
-        'sslcommerz' => ['label' => 'SSLCommerz', 'description' => 'Store credentials and payment environment.', 'icon' => 'credit-card'],
-        'bkash' => ['label' => 'bKash', 'description' => 'Application credentials for bKash payments.', 'icon' => 'mobile-screen-button'],
-        'nagad' => ['label' => 'Nagad', 'description' => 'Merchant identity and signing keys for Nagad.', 'icon' => 'mobile-screen-button'],
-        'eps' => ['label' => 'EPS', 'description' => 'Merchant and API credentials for EPS payments.', 'icon' => 'credit-card'],
+        'manual' => ['label' => 'Manual Payment', 'description' => 'Manual payment availability, customer instructions, display name, and percentage extra charge.', 'icon' => 'money-bill-transfer'],
+        'sslcommerz' => ['label' => 'SSLCommerz', 'description' => 'Store credentials, display name, and payment environment.', 'icon' => 'credit-card'],
+        'bkash' => ['label' => 'bKash', 'description' => 'Application credentials and display name for bKash payments.', 'icon' => 'mobile-screen-button'],
+        'nagad' => ['label' => 'Nagad', 'description' => 'Merchant identity, signing keys, and display name for Nagad.', 'icon' => 'mobile-screen-button'],
+        'eps' => ['label' => 'EPS', 'description' => 'Merchant credentials and display name for EPS payments.', 'icon' => 'credit-card'],
     ],
     'credentials' => [
         'email' => [
-            'username' => ['label' => 'SMTP username', 'max' => 255, 'optional' => true],
-            'password' => ['label' => 'SMTP password', 'max' => 4096, 'optional' => true],
+            'username' => ['label' => 'SMTP Username', 'max' => 255, 'optional' => true],
+            'password' => ['label' => 'SMTP Password', 'max' => 4096, 'optional' => true],
         ],
         'sms' => [
             'api_key' => ['label' => 'API key', 'max' => 4096, 'optional' => true],
@@ -239,26 +240,26 @@ return [
         ],
         'sslcommerz' => [
             'store_id' => ['label' => 'Store ID', 'max' => 255],
-            'store_password' => ['label' => 'Store password', 'min' => 5, 'max' => 4096],
+            'store_password' => ['label' => 'Store Password', 'min' => 5, 'max' => 4096],
         ],
         'bkash' => [
-            'app_key' => ['label' => 'App key', 'max' => 255],
-            'app_secret' => ['label' => 'App secret', 'max' => 4096],
+            'app_key' => ['label' => 'App Key', 'max' => 255],
+            'app_secret' => ['label' => 'App Secret', 'max' => 4096],
             'username' => ['label' => 'Username', 'max' => 255],
             'password' => ['label' => 'Password', 'min' => 5, 'max' => 4096],
         ],
         'nagad' => [
             'merchant_id' => ['label' => 'Merchant ID', 'max' => 255],
-            'merchant_number' => ['label' => 'Merchant number', 'max' => 50],
-            'public_key' => ['label' => 'Public key', 'max' => 8192, 'multiline' => true],
-            'private_key' => ['label' => 'Private key', 'max' => 16384, 'multiline' => true],
+            'merchant_number' => ['label' => 'Merchant Number', 'max' => 50],
+            'public_key' => ['label' => 'Public Key', 'max' => 8192, 'multiline' => true],
+            'private_key' => ['label' => 'Private Key', 'max' => 16384, 'multiline' => true],
         ],
         'eps' => [
             'merchant_id' => ['label' => 'Merchant ID', 'max' => 255],
             'store_id' => ['label' => 'Store ID', 'max' => 255],
             'username' => ['label' => 'Username', 'max' => 255],
             'password' => ['label' => 'Password', 'min' => 5, 'max' => 4096],
-            'hash_key' => ['label' => 'Hash key', 'max' => 4096],
+            'hash_key' => ['label' => 'Hash Key', 'max' => 4096],
         ],
     ],
     'defaults' => [
@@ -352,7 +353,13 @@ return [
             'logo_path' => '',
             'favicon_path' => '',
         ],
-        'billing' => ['currency' => 'BDT', 'invoice_prefix' => 'INV', 'payment_instructions' => ''],
+        'billing' => [
+            'currency' => 'BDT',
+            'invoice_prefix' => 'INV',
+            'payment_instructions' => '',
+            'default_payment_method' => 'manual',
+            'invoice_generation_days_before' => 0,
+        ],
         'general' => [
             'timezone' => env('APP_TIMEZONE', 'Asia/Dhaka'),
             'locale' => env('APP_LOCALE', 'en'),
@@ -440,7 +447,7 @@ return [
             'success_value' => '',
             'failure_values' => '',
         ],
-        'manual' => ['enabled' => true, 'instructions' => '', 'extra_charge' => '0.00'],
+        'manual' => ['enabled' => true, 'instructions' => '', 'display_name' => '', 'extra_charge' => '0.00', 'methods' => []],
         'sslcommerz' => $gatewayDefaults,
         'bkash' => $gatewayDefaults,
         'nagad' => $gatewayDefaults,
@@ -539,6 +546,8 @@ return [
             'currency' => ['required', 'string', 'regex:/\A[A-Z]{3}\z/i'],
             'invoice_prefix' => ['required', 'string', 'max:20', 'regex:/\A[A-Z0-9_-]+\z/i'],
             'payment_instructions' => ['nullable', 'string', 'max:4000'],
+            'default_payment_method' => ['required', 'in:manual,sslcommerz,bkash,nagad,eps'],
+            'invoice_generation_days_before' => ['required', 'integer', 'between:0,'.\Modules\Core\Models\Subscription::MAX_INVOICE_GENERATION_DAYS],
         ],
         'general' => [
             'timezone' => ['required', 'timezone'],
@@ -637,7 +646,17 @@ return [
         'manual' => [
             'enabled' => ['required', 'boolean'],
             'instructions' => ['nullable', 'string', 'max:4000'],
+            'display_name' => ['nullable', 'string', 'max:80'],
             'extra_charge' => $chargeRules,
+            'methods_present' => ['required', 'in:1'],
+            'methods' => ['sometimes', 'array', 'max:20'],
+            'methods.*' => ['required', 'array:id,name,details'],
+            'methods.*.id' => ['required', 'uuid', 'distinct:strict'],
+            'methods.*.name' => ['required', 'string', 'max:80'],
+            'methods.*.details' => ['sometimes', 'array', 'max:30'],
+            'methods.*.details.*' => ['required', 'array:label,value'],
+            'methods.*.details.*.label' => ['nullable', 'string', 'max:80'],
+            'methods.*.details.*.value' => ['nullable', 'string', 'max:1000'],
         ],
         'sslcommerz' => $gatewayRules,
         'bkash' => $gatewayRules,

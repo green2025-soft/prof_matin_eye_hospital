@@ -6,6 +6,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Core\Helpers\Money;
 use Modules\Core\Models\Account;
@@ -35,21 +36,47 @@ class InvoiceService
                 $invoice->exists ? $invoice : Invoice::class,
             );
 
-            if (! $invoice->exists) {
+            if ($invoice->exists) {
+                if (! $invoice->canBeRevised() || $invoice->payments()->exists()) {
+                    throw ValidationException::withMessages(['invoice' => 'Only unpaid manual invoices can be edited.']);
+                }
+
+                $activeCheckout = CheckoutAttempt::where('active_invoice_id', $invoice->getKey())
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($activeCheckout !== null) {
+                    throw ValidationException::withMessages(['invoice' => 'Resolve the active checkout before editing this invoice.']);
+                }
+            } else {
                 $invoice->tenant_id = $values['tenant_id'];
-                $invoice->currency = $this->billing()['currency'] ?? 'BDT';
+                $tenant = Tenant::with('subscription')
+                    ->findOrFail($values['tenant_id']);
+                $invoice->currency = $tenant->subscription?->currency ?? ($this->billing()['currency'] ?? 'BDT');
+            }
+
+            $shouldIssue = $invoice->isDraft()
+                && ($values['status'] ?? Invoice::STATUS_DRAFT) === Invoice::STATUS_ISSUED;
+
+            if ($invoice->exists && $invoice->issued_at !== null
+                && isset($values['status']) && $values['status'] !== $invoice->status) {
+                throw ValidationException::withMessages(['status' => 'An issued invoice cannot be returned to draft.']);
             }
 
             $invoice->due_at = $values['due_at'] ?? null;
             $invoice->notes = $values['notes'] ?? null;
             $invoice->subtotal_minor = $invoice->total_minor = $values['total_minor'];
+            if ($invoice->isDraft()) {
+                $invoice->status = $shouldIssue
+                    ? Invoice::STATUS_DRAFT
+                    : ($values['status'] ?? Invoice::STATUS_DRAFT);
+            }
             $invoice->save();
 
-            // Only draft-owned children are replaced; issued history is never deleted.
             $invoice->items()->delete();
             $invoice->items()->createMany($values['items']);
 
-            if (($values['status'] ?? Invoice::STATUS_DRAFT) === Invoice::STATUS_ISSUED) {
+            if ($shouldIssue) {
                 Gate::forUser($actor)->authorize('issue', $invoice);
 
                 return $this->issueLocked($invoice);
@@ -59,23 +86,77 @@ class InvoiceService
         }, 3);
     }
 
+    public function delete(Account $actor, Model $record): void
+    {
+        if (! $record instanceof Invoice) {
+            throw new AuthorizationException;
+        }
+
+        $record->locked(function (Invoice $invoice) use ($actor): void {
+            Gate::forUser($actor)->authorize('delete', $invoice);
+
+            if (! $invoice->canBeRevised() || $invoice->payments()->exists()) {
+                throw ValidationException::withMessages(['invoice' => 'Only unpaid manual invoices without payments can be deleted.']);
+            }
+
+            $activeCheckout = CheckoutAttempt::where('active_invoice_id', $invoice->getKey())
+                ->lockForUpdate()
+                ->first();
+            $hasCheckoutHistory = CheckoutAttempt::where('invoice_id', $invoice->getKey())->exists();
+
+            if ($activeCheckout !== null || $hasCheckoutHistory) {
+                throw ValidationException::withMessages(['invoice' => 'Resolve or retain this invoice because it has checkout history.']);
+            }
+
+            $invoice->items()->delete();
+            $invoice->delete();
+        });
+    }
+
+    public function changeDueDate(Account $actor, Model $record, string $dueAt): Invoice
+    {
+        if (! $record instanceof Invoice) {
+            throw new AuthorizationException;
+        }
+
+        return $record->locked(function (Invoice $invoice) use ($actor, $dueAt): Invoice {
+            Gate::forUser($actor)->authorize('updateDueDate', $invoice);
+            $invoice->due_at = $dueAt;
+            $invoice->save();
+
+            return $invoice;
+        });
+    }
+
     public function forSubscription(Subscription $subscription): Invoice
     {
-        return $subscription->getConnection()->transaction(function () use ($subscription): Invoice {
+        return $this->subscriptionInvoice($subscription, false);
+    }
+
+    public function forUpcomingSubscription(Subscription $subscription): Invoice
+    {
+        return $this->subscriptionInvoice($subscription, true);
+    }
+
+    private function subscriptionInvoice(Subscription $subscription, bool $upcoming): Invoice
+    {
+        return $subscription->getConnection()->transaction(function () use ($subscription, $upcoming): Invoice {
             $current = Subscription::whereKey($subscription->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
-            $start = $current->current_period_starts_at;
-            $end = $current->current_period_ends_at;
+            $requestedStart = $upcoming ? $current->current_period_ends_at : $current->current_period_starts_at;
+            $requestedEnd = $upcoming && $requestedStart !== null
+                ? $current->periodEnd($requestedStart)
+                : $current->current_period_ends_at;
 
-            if ($start === null || $end === null || ! $end->greaterThan($start)
+            if ($requestedStart === null || $requestedEnd === null || ! $requestedEnd->greaterThan($requestedStart)
                 || $current->price_minor < 1 || $current->price_minor > Invoice::MAX_MINOR) {
                 throw ValidationException::withMessages(['subscription' => 'Stage a valid paid subscription period before invoicing.']);
             }
 
             $existing = Invoice::where('subscription_id', $current->getKey())
-                ->where('period_start', $start)
-                ->where('period_end', $end)
+                ->where('period_start', $requestedStart)
+                ->where('period_end', $requestedEnd)
                 ->lockForUpdate()
                 ->first();
 
@@ -83,11 +164,40 @@ class InvoiceService
                 return $existing;
             }
 
-            if (! in_array($current->status, ['pending', 'past_due'], true)) {
+            $start = $current->periodStartOnOrAfter($requestedStart);
+            $end = $current->periodEnd($start);
+            $existing = Invoice::where('subscription_id', $current->getKey())
+                ->where('period_start', $start)
+                ->where('period_end', $end)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                if (! $upcoming) {
+                    $current->current_period_starts_at = $start;
+                    $current->current_period_ends_at = $end;
+                    $current->save();
+                }
+
+                return $existing;
+            }
+
+            $allowedStatuses = $upcoming
+                ? [Subscription::STATUS_TRIALING, Subscription::STATUS_ACTIVE]
+                : [Subscription::STATUS_PENDING, Subscription::STATUS_PAST_DUE];
+            if (! in_array($current->status, $allowedStatuses, true)
+                || ($upcoming && ($current->cancel_at_period_end || $start->endOfDay()->lessThan(now())))) {
                 throw ValidationException::withMessages(['subscription' => 'Only a staged unpaid period can create a subscription invoice.']);
             }
 
+            if (! $upcoming) {
+                $current->current_period_starts_at = $start;
+                $current->current_period_ends_at = $end;
+                $current->save();
+            }
+
             $current->loadMissing('plan');
+            $billingMonth = $start->format('F, Y');
 
             $invoice = new Invoice;
             $invoice->tenant_id = $current->tenant_id;
@@ -99,7 +209,7 @@ class InvoiceService
             $invoice->subtotal_minor = $invoice->total_minor = $current->price_minor;
             $invoice->save();
             $invoice->items()->create([
-                'description' => ($current->plan?->name ?? 'Subscription').' — '.$current->billing_interval.' subscription',
+                'description' => ($current->plan?->name ?? 'Subscription').' ('.ucfirst($current->billing_interval).' Bill for '.$billingMonth.')',
                 'quantity' => 1,
                 'unit_amount_minor' => $current->price_minor,
                 'line_total_minor' => $current->price_minor,
@@ -121,34 +231,6 @@ class InvoiceService
         });
     }
 
-    public function void(Account $actor, Invoice $invoice, string $reason): Invoice
-    {
-        Gate::forUser($actor)->authorize('void', $invoice);
-
-        return $invoice->locked(function (Invoice $current) use ($actor, $reason): Invoice {
-            Gate::forUser($actor)->authorize('void', $current);
-
-            $activeCheckout = CheckoutAttempt::where('active_invoice_id', $current->getKey())
-                ->lockForUpdate()
-                ->first();
-
-            if ($activeCheckout !== null) {
-                throw ValidationException::withMessages(['invoice' => 'Resolve the active checkout before voiding this invoice.']);
-            }
-
-            if ($current->paid_minor !== 0 || $current->payments()->exists()) {
-                throw ValidationException::withMessages(['invoice' => 'An invoice with recorded payments cannot be voided.']);
-            }
-
-            $current->status = Invoice::STATUS_VOID;
-            $current->void_reason = $reason;
-            $current->voided_at = now();
-            $current->save();
-
-            return $current;
-        });
-    }
-
     public function formData(Account $actor, Model $record): array
     {
         if (! $record instanceof Invoice) {
@@ -156,34 +238,48 @@ class InvoiceService
         }
 
         Gate::forUser($actor)->authorize($record->exists ? 'update' : 'create', $record->exists ? $record : Invoice::class);
+        $selectedTenantId = old('tenant_id', request()->query('tenant_id'));
+        $selectedTenant = is_string($selectedTenantId) || is_int($selectedTenantId)
+            ? Tenant::with('subscription.plan')
+                ->whereKey($selectedTenantId)
+                ->first()
+            : null;
+        $currency = $record->currency
+            ?? $selectedTenant?->subscription?->currency
+            ?? ($this->billing()['currency'] ?? 'BDT');
 
         return [
             'invoice' => $record,
-            'tenantSuggestions' => Tenant::orderBy('name')
-                ->orderBy('id')
-                ->limit(100)
-                ->get(['id', 'name']),
-            'currency' => $record->currency ?? ($this->billing()['currency'] ?? 'BDT'),
-            'items' => $record->items,
+            'selectedTenant' => $selectedTenant,
+            'currency' => $currency,
+            'defaultCurrency' => $this->billing()['currency'] ?? 'BDT',
+            'selectedTenantId' => $selectedTenantId,
+            'items' => $record->items->isNotEmpty()
+                ? $record->items
+                : $this->initialPlanItems($record),
         ];
     }
 
     public function showData(Account $actor, Invoice $invoice): array
     {
         Gate::forUser($actor)->authorize('view', $invoice);
-        $invoice->load(['items', 'tenant:id,name,owner_email']);
+        $invoice->load(['items', 'tenant:id,name,owner_email,address']);
         $payments = $invoice->payments()
             ->limit(20)
             ->get();
+        $canRecordPayment = $invoice->isPayable()
+            && Gate::forUser($actor)->allows('create', Payment::class);
+            // dd($invoice->tenant);
 
         return [
             'invoice' => $invoice,
             'pageTitle' => $invoice->number ?? 'Invoice #'.$invoice->getKey(),
-            'statusLabel' => Invoice::STATUSES[$invoice->status],
+            'statusLabel' => $invoice->displayStatus(),
             'merchant' => $invoice->merchant_snapshot ?? $this->merchant(),
             'customer' => $invoice->customer_snapshot ?? [
                 'name' => $invoice->tenant->name,
                 'email' => $invoice->tenant->owner_email,
+                'address' => $invoice->tenant->address,
             ],
             'items' => $invoice->items,
             'subtotal' => Money::decimal($invoice->subtotal_minor),
@@ -195,8 +291,12 @@ class InvoiceService
             'periodLabel' => $invoice->period_start && $invoice->period_end
                 ? $invoice->period_start->format('d M Y').' – '.$invoice->period_end->format('d M Y')
                 : null,
+            'publicInvoiceUrl' => $invoice->issued_at !== null && filled($invoice->public_token)
+                ? route('core.public-invoices.show', $invoice->public_token)
+                : null,
             'payments' => $payments,
-            'canRecordPayment' => $invoice->isPayable() && Gate::forUser($actor)->allows('create', Payment::class),
+            'canRecordPayment' => $canRecordPayment,
+            'paymentIdempotencyKey' => $canRecordPayment ? (string) Str::uuid() : null,
             'checkout' => app(CheckoutService::class)->options($actor, $invoice),
         ];
     }
@@ -229,10 +329,21 @@ class InvoiceService
 
         if ($tenant !== null) {
             $query->where('tenant_id', $tenant->getKey())
-                ->whereNotNull('issued_at');
+                ->whereNotNull('issued_at')
+                ->where('status', '!=', Invoice::STATUS_VOID);
+        } else {
+            $query->where('status', '!=', Invoice::STATUS_VOID);
         }
 
-        $summaries = (clone $query)
+        $selectedWorkspace = null;
+        $summaryQuery = clone $query;
+
+        if ($isPlatform && isset($filters['filter_tenant_id'])) {
+            $summaryQuery->where($model->qualifyColumn('tenant_id'), $filters['filter_tenant_id']);
+            $selectedWorkspace = Tenant::query()->find($filters['filter_tenant_id'], ['id', 'name']);
+        }
+
+        $summaries = (clone $summaryQuery)
             ->withoutEagerLoads()
             ->reorder()
             ->select('currency')
@@ -260,14 +371,35 @@ class InvoiceService
                     ->whereNotNull('issued_at'));
             }
 
-            $manualSubmissions = $submissions->get(['id', 'invoice_id', 'status', 'submitted_reference', 'amount_minor', 'extra_charge_minor', 'currency', 'created_at', 'notes']);
+            $manualSubmissions = $submissions->get([
+                'id', 'invoice_id', 'status', 'manual_method_name', 'submitted_reference',
+                'amount_minor', 'extra_charge_minor', 'currency', 'created_at', 'notes', 'proof_path',
+            ]);
+        }
+
+        $status = $filters['status'] ?? null;
+        $recordFilters = $filters;
+        $recordQuery = clone $query;
+
+        if ($status === 'overdue') {
+            $recordQuery->whereIn('status', [Invoice::STATUS_ISSUED, Invoice::STATUS_PARTIALLY_PAID])
+                ->whereColumn($model->qualifyColumn('paid_minor'), '<', $model->qualifyColumn('total_minor'))
+                ->whereNotNull($model->qualifyColumn('due_at'))
+                ->whereDate($model->qualifyColumn('due_at'), '<', today());
+            unset($recordFilters['status']);
+        }
+
+        $records = $model->paginateRecords($recordFilters, $recordQuery);
+        if ($status === 'overdue') {
+            $records->appends(['status' => $status]);
         }
 
         return [
-            'pageTitle' => $isPlatform ? 'Invoices' : 'Billing',
+            'pageTitle' => $isPlatform ? 'Invoice' : 'Billing',
             'isPlatform' => $isPlatform,
-            'records' => $model->paginateRecords($filters, $query),
+            'records' => $records,
             'filterOptions' => $model->queryContract()['filterable'],
+            'selectedWorkspace' => $selectedWorkspace,
             'invoiceRoutePrefix' => $isPlatform ? 'core.invoices' : 'tenantcore.billing',
             'summaries' => $summaries,
             'currentSubscription' => $subscription === null ? null : [
@@ -284,6 +416,7 @@ class InvoiceService
                 'features' => array_keys(array_filter($subscription->plan->features ?? [])),
             ],
             'canReviewPayments' => $canReviewPayments,
+            'paymentIdempotencyKey' => $canReviewPayments ? (string) Str::uuid() : null,
             'manualSubmissions' => $manualSubmissions,
         ];
     }
@@ -307,6 +440,7 @@ class InvoiceService
         $invoice->merchant_snapshot = $this->merchant();
         $invoice->customer_snapshot = ['name' => $tenant->name, 'email' => $tenant->owner_email];
         $invoice->payment_instructions = $billing['payment_instructions'] ?? '';
+        $invoice->public_token ??= bin2hex(random_bytes(32));
         $invoice->status = match (true) {
             $invoice->paid_minor >= $invoice->total_minor => Invoice::STATUS_PAID,
             $invoice->paid_minor > 0 => Invoice::STATUS_PARTIALLY_PAID,
@@ -334,5 +468,34 @@ class InvoiceService
             'address' => $values['address'] ?? '',
             'tax_id' => $values['tax_id'] ?? '',
         ];
+    }
+
+    private function initialPlanItems(Invoice $invoice): array
+    {
+        if ($invoice->exists) {
+            return [];
+        }
+
+        $tenantId = request()->query('tenant_id');
+        if (! is_string($tenantId) && ! is_int($tenantId)) {
+            return [];
+        }
+
+        $tenant = Tenant::with('subscription.plan')
+            ->whereKey($tenantId)
+            ->first();
+        $subscription = $tenant?->subscription;
+
+        if ($subscription === null) {
+            return [];
+        }
+
+        return [[
+            'description' => ($subscription->plan?->name ?? 'Subscription').' — '.$subscription->billing_interval.' subscription',
+            'quantity' => 1,
+            'unit_amount_minor' => $subscription->price_minor,
+            'position' => 0,
+            'is_plan' => true,
+        ]];
     }
 }

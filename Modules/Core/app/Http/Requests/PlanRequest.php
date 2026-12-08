@@ -27,7 +27,7 @@ class PlanRequest extends BaseRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'slug' => ['required', 'string', 'max:80', 'regex:/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/', $this->unique('slug'), Rule::when($wasDefault, Rule::in([$defaultSlug]))],
+            'slug' => ['nullable', 'string', 'max:80', 'regex:/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/', $this->unique('slug'), Rule::when($wasDefault, Rule::in([$defaultSlug]))],
             'description' => ['nullable', 'string', 'max:5000'],
             'price' => ['required', 'string', 'decimal:0,2', 'between:0,9999999999.99', Rule::when($isDefault, 'max:0')],
             'currency' => ['required', 'string', 'alpha:ascii', 'size:3'],

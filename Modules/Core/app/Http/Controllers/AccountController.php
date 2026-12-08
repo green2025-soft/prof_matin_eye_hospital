@@ -12,7 +12,7 @@ use Modules\Core\Services\AccountService;
 
 class AccountController extends BaseController
 {
-    protected string $title = 'Account';
+    protected string $title = 'Super User';
 
     protected string $service = AccountService::class;
 
@@ -44,7 +44,7 @@ class AccountController extends BaseController
         $data = [
             'records' => $model->paginateRecords($request->validated(), $query),
             'filterOptions' => $model->queryContract()['filterable'],
-            'pageTitle' => $isTenantUser ? 'Users' : 'Accounts',
+            'pageTitle' => $this->title,
             'isTenantUser' => $isTenantUser,
             'hasBranches' => $hasBranches,
             'accountModel' => $modelClass,

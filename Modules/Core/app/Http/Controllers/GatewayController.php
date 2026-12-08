@@ -14,15 +14,24 @@ class GatewayController extends Controller
     public function callback(Request $request, string $gateway, string $token, CheckoutService $payments): RedirectResponse
     {
         $attempt = $payments->verify($gateway, $token, $this->callbackValues($request));
-        $message = match ($attempt->status) {
-            CheckoutAttempt::STATUS_PAID => 'Payment received. Thank you.',
-            CheckoutAttempt::STATUS_FAILED => 'The payment did not complete. You can try again.',
-            default => 'Payment confirmation is pending. Please check Billing shortly.',
+        [$flashKey, $message] = match ($attempt->status) {
+            CheckoutAttempt::STATUS_PAID => [
+                'status',
+                'Payment confirmed and recorded. Thank you.',
+            ],
+            CheckoutAttempt::STATUS_FAILED => [
+                'warning',
+                'The provider confirmed that payment did not complete. The invoice is unchanged; you can try again.',
+            ],
+            default => [
+                'warning',
+                'Payment is still awaiting provider confirmation. The invoice and workspace access are unchanged while we verify the result.',
+            ],
         };
 
         return redirect()
             ->to($attempt->return_url)
-            ->with('status', $message);
+            ->with($flashKey, $message);
     }
 
     public function notify(Request $request, string $gateway, string $token, CheckoutService $payments): JsonResponse

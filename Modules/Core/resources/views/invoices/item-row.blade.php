@@ -1,6 +1,6 @@
 @php($unitAmount = data_get($item, 'unit_amount') ?? moneyDecimal(data_get($item, 'unit_amount_minor', 0)))
 
-<tr data-invoice-item>
+<tr data-invoice-item @if (data_get($item, 'is_plan')) data-invoice-plan-item @endif>
     <td>
         <label class="visually-hidden" for="invoice-item-{{ $index }}-description">Description</label>
         <input class="{{ inputClass('items.'.$index.'.description') }}" id="invoice-item-{{ $index }}-description"

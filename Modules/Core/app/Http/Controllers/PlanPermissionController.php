@@ -15,7 +15,7 @@ class PlanPermissionController extends BaseController
 {
     protected string $model = Plan::class;
 
-    protected string $title = 'Plan permission';
+    protected string $title = 'Plan Permission';
 
     protected string $views = 'core::plan-permissions';
 
@@ -61,7 +61,7 @@ class PlanPermissionController extends BaseController
             'permissionCount' => count($permissions),
             'unrestrictedRouteAccess' => $unrestricted,
             'canManagePermissions' => $selected !== null && Gate::allows('update', $selected),
-            'pageTitle' => 'Plan permissions',
+            'pageTitle' => $this->title,
         ];
 
         return $this->listData($request, $data);

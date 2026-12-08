@@ -51,8 +51,7 @@ class SettingController extends BaseController
             $group = $provider;
         }
 
-        $setting = Setting::where('group', $group)
-            ->firstOrFail();
+        $setting = Setting::where('group', $group)->firstOrFail();
         $isPayment = in_array($setting->group, $paymentGroups, true);
         $data = $this->groupData($setting) + [
             'setting' => $setting,
@@ -60,8 +59,7 @@ class SettingController extends BaseController
             'activeProvider' => $isPayment ? $setting->group : null,
             'isPlatform' => $request->attributes->get('application_scope') === 'central',
             'formAction' => route($this->routePrefix().'.update', $setting),
-            'canUpdate' => Gate::forUser($request->user('web'))
-                ->allows('update', $setting),
+            'canUpdate' => Gate::forUser($request->user('web'))->allows('update', $setting),
         ];
 
         return $this->listData($request, $data);
@@ -138,6 +136,38 @@ class SettingController extends BaseController
     {
         $group = config('settings.groups.'.$setting->group);
         $values = $setting->publicValues();
+        $oldManualMethods = old('data.methods');
+        $manualMethods = [];
+
+        if ($setting->group === 'manual') {
+            $manualMethods = is_array($oldManualMethods) ? $oldManualMethods : $values['methods'];
+
+            foreach ($manualMethods as $index => $method) {
+                if (! is_array($method)) {
+                    unset($manualMethods[$index]);
+                    continue;
+                }
+
+                $manualMethods[$index]['id'] = is_string($method['id'] ?? null) ? $method['id'] : '';
+                $manualMethods[$index]['name'] = is_string($method['name'] ?? null) ? $method['name'] : '';
+                $details = is_array($method['details'] ?? null) ? $method['details'] : [];
+
+                foreach ($details as $detailIndex => $detail) {
+                    if (! is_array($detail)) {
+                        unset($details[$detailIndex]);
+                        continue;
+                    }
+
+                    $details[$detailIndex] = [
+                        'label' => is_string($detail['label'] ?? null) ? $detail['label'] : '',
+                        'value' => is_string($detail['value'] ?? null) ? $detail['value'] : '',
+                    ];
+                }
+
+                $manualMethods[$index]['details'] = $details;
+            }
+        }
+
         $configured = $setting->configuredCredentials();
         $setting->setRawAttributes(Arr::only($setting->getAttributes(), ['id', 'group', 'data', 'updated_at']), true);
 
@@ -148,6 +178,7 @@ class SettingController extends BaseController
             'values' => [
                 'data' => $values,
             ],
+            'manualMethods' => $manualMethods,
             'credentialFields' => config('settings.credentials.'.$setting->group, []),
             'configuredCredentials' => $configured,
             'timezones' => $setting->group === 'general' ? DateTimeZone::listIdentifiers() : [],

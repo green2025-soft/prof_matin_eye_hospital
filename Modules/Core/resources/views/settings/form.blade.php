@@ -6,8 +6,8 @@
         @error('data')<div class="invalid-feedback d-block mb-3">{{ $message }}</div>@enderror
 
         @if ($activeGroup === 'payments')
-            <div class="row g-3 align-items-start mb-4">
-                <div class="col-md-6">
+            <div class="row g-3 align-items-start mb-0">
+                <div class="col-md-3">
                     <div class="form-check mb-3">
                         <input name="data[enabled]" type="hidden" value="0">
                         <input class="{{ inputClass('data.enabled', 'form-check-input') }}"
@@ -28,22 +28,33 @@
                                 id="payment-{{ $setting->group }}-sandbox" name="data[sandbox]" type="checkbox" value="1"
                                 {{ getChecked(1, 'data.sandbox', null, $values['data']['sandbox']) }}
                                 {{ inputAttrs('data.sandbox', 'payment-'.$setting->group.'-sandbox') }}>
-                            <label class="form-check-label" for="payment-{{ $setting->group }}-sandbox">Sandbox mode</label>
+                            <label class="form-check-label" for="payment-{{ $setting->group }}-sandbox">Sandbox Mode</label>
                             @error('data.sandbox')
                                 <div class="invalid-feedback d-block" id="payment-{{ $setting->group }}-sandbox-error">{{ $message }}</div>
                             @enderror
                         </div>
                     @endif
                 </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="payment-{{ $setting->group }}-charge">Extra charge</label>
+                <div class="col-md-5">
+                    <label class="form-label" for="payment-{{ $setting->group }}-display-name">Payment Method Display Name</label>
+                    <input class="{{ inputClass('data.display_name') }}" id="payment-{{ $setting->group }}-display-name"
+                        name="data[display_name]" type="text"
+                        value="{{ getValue('data.display_name', null, $values['data']['display_name'] ?? '') }}" maxlength="80"
+                        {{ inputAttrs('data.display_name', 'payment-'.$setting->group.'-display-name') }}>
+                    <div class="form-text">Leave Blank to Use {{ $groupLabel }}.</div>
+                    @error('data.display_name')
+                        <div class="invalid-feedback d-block" id="payment-{{ $setting->group }}-display-name-error">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="payment-{{ $setting->group }}-charge">Extra Charge (%)</label>
                     <input class="{{ inputClass('data.extra_charge') }}" id="payment-{{ $setting->group }}-charge"
                         name="data[extra_charge]" type="text" inputmode="decimal"
-                        value="{{ getValue('data.extra_charge', null, $values['data']['extra_charge']) }}" maxlength="13"
+                        value="{{ getValue('data.extra_charge', null, $values['data']['extra_charge']) }}" maxlength="6"
                         placeholder="0.00" required
                         {{ inputAttrs('data.extra_charge', 'payment-'.$setting->group.'-charge', 'payment-'.$setting->group.'-charge-help') }}>
                     <div class="form-text" id="payment-{{ $setting->group }}-charge-help">
-                        Fixed amount for this payment method. Enter 0.00 for no extra charge.
+                        Percentage of each payment amount, from 0 to 100. Enter 0.00 for no extra charge.
                     </div>
                     @error('data.extra_charge')
                         <div class="invalid-feedback d-block" id="payment-{{ $setting->group }}-charge-error">{{ $message }}</div>
@@ -61,12 +72,12 @@
         @if ($setting->group === 'company')
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="company-name">Company name <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="company-name">Company Name <span class="text-danger" aria-hidden="true">*</span></label>
                     <input class="{{ inputClass('data.name') }}" id="company-name" name="data[name]" type="text" value="{{ getValue('data.name', null, $values['data']['name']) }}" maxlength="255" autocomplete="organization" required {{ inputAttrs('data.name', 'company-name') }}>
                     @error('data.name')<div class="invalid-feedback d-block" id="company-name-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="company-email">Email address</label>
+                    <label class="form-label" for="company-email">Email Address</label>
                     <input class="{{ inputClass('data.email') }}" id="company-email" name="data[email]" type="email" value="{{ getValue('data.email', null, $values['data']['email']) }}" maxlength="255" autocomplete="email" {{ inputAttrs('data.email', 'company-email') }}>
                     @error('data.email')<div class="invalid-feedback d-block" id="company-email-error">{{ $message }}</div>@enderror
                 </div>
@@ -96,7 +107,7 @@
         @elseif ($setting->group === 'branding')
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="branding-name">Application name <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="branding-name">Application Name <span class="text-danger" aria-hidden="true">*</span></label>
                     <input class="{{ inputClass('data.app_name') }}" id="branding-name" name="data[app_name]" type="text" value="{{ getValue('data.app_name', null, $values['data']['app_name']) }}" maxlength="120" required {{ inputAttrs('data.app_name', 'branding-name') }}>
                     @error('data.app_name')<div class="invalid-feedback d-block" id="branding-name-error">{{ $message }}</div>@enderror
                 </div>
@@ -139,17 +150,42 @@
         @elseif ($setting->group === 'billing')
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="billing-currency">Currency code <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="billing-currency">Currency Code <span class="text-danger" aria-hidden="true">*</span></label>
                     <input class="{{ inputClass('data.currency') }}" id="billing-currency" name="data[currency]" type="text" value="{{ getValue('data.currency', null, $values['data']['currency']) }}" minlength="3" maxlength="3" placeholder="BDT" required {{ inputAttrs('data.currency', 'billing-currency') }}>
                     @error('data.currency')<div class="invalid-feedback d-block" id="billing-currency-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="billing-prefix">Invoice prefix <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="billing-prefix">Invoice Prefix <span class="text-danger" aria-hidden="true">*</span></label>
                     <input class="{{ inputClass('data.invoice_prefix') }}" id="billing-prefix" name="data[invoice_prefix]" type="text" value="{{ getValue('data.invoice_prefix', null, $values['data']['invoice_prefix']) }}" maxlength="20" required {{ inputAttrs('data.invoice_prefix', 'billing-prefix') }}>
                     @error('data.invoice_prefix')<div class="invalid-feedback d-block" id="billing-prefix-error">{{ $message }}</div>@enderror
                 </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="billing-default-payment-method">Default Payment Method</label>
+                    <select class="{{ inputClass('data.default_payment_method', 'form-select') }}" id="billing-default-payment-method"
+                        name="data[default_payment_method]" required {{ inputAttrs('data.default_payment_method', 'billing-default-payment-method') }}>
+                        @foreach (config('settings.payment_groups') as $provider)
+                            <option value="{{ $provider }}" {{ getSelected($provider, 'data.default_payment_method', null, $values['data']['default_payment_method']) }}>
+                                {{ config('settings.groups.'.$provider.'.label') }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">If the selected method is disabled, Billing will use another enabled method.</div>
+                    @error('data.default_payment_method')<div class="invalid-feedback d-block" id="billing-default-payment-method-error">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="billing-invoice-generation-days">Generate Renewal Invoice Ahead (Day)</label>
+                    <input class="{{ inputClass('data.invoice_generation_days_before') }}" id="billing-invoice-generation-days"
+                        name="data[invoice_generation_days_before]" type="number" min="0"
+                        max="{{ \Modules\Core\Models\Subscription::MAX_INVOICE_GENERATION_DAYS }}" step="1"
+                        value="{{ getValue('data.invoice_generation_days_before', null, $values['data']['invoice_generation_days_before']) }}"
+                        required {{ inputAttrs('data.invoice_generation_days_before', 'billing-invoice-generation-days', 'billing-invoice-generation-days-help') }}>
+                    <div class="form-text" id="billing-invoice-generation-days-help">
+                        Choose 0–{{ \Modules\Core\Models\Subscription::MAX_INVOICE_GENERATION_DAYS }} days before renewal. Zero generates the invoice on the renewal date.
+                    </div>
+                    @error('data.invoice_generation_days_before')<div class="invalid-feedback d-block" id="billing-invoice-generation-days-error">{{ $message }}</div>@enderror
+                </div>
                 <div class="col-12">
-                    <label class="form-label" for="billing-instructions">Payment instructions</label>
+                    <label class="form-label" for="billing-instructions">Payment Instructions</label>
                     <textarea class="{{ inputClass('data.payment_instructions') }}" id="billing-instructions" name="data[payment_instructions]" rows="4" maxlength="4000" {{ inputAttrs('data.payment_instructions', 'billing-instructions') }}>{{ getValue('data.payment_instructions', null, $values['data']['payment_instructions']) }}</textarea>
                     @error('data.payment_instructions')<div class="invalid-feedback d-block" id="billing-instructions-error">{{ $message }}</div>@enderror
                 </div>
@@ -174,11 +210,17 @@
             </div>
             @if ($orderableModules !== [])
                 <section class="border-top mt-4 pt-3" aria-labelledby="module-order-heading">
-                    <h3 class="h6 mb-1" id="module-order-heading">Module names &amp; order</h3>
+                    <h3 class="h6 mb-1" id="module-order-heading">Module Names &amp; Order</h3>
                     <p class="small text-body-secondary mb-3">Leave the name blank to use its default. Smaller ordering numbers appear first for everyone in this workspace.</p>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th scope="col">Default name</th><th scope="col">Display name</th><th scope="col">Ordering</th></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Default Name</th>
+                                    <th scope="col">Display Name</th>
+                                    <th scope="col">Ordering</th>
+                                </tr>
+                            </thead>
                             <tbody>
                                 @foreach ($orderableModules as $module)
                                     @php
@@ -193,7 +235,7 @@
                                     <tr>
                                         <th scope="row"><i class="fa-solid fa-{{ $dashboard['icon'] }} text-primary me-2" aria-hidden="true"></i>{{ $dashboard['label'] }}</th>
                                         <td>
-                                            <label class="visually-hidden" for="{{ $nameId }}">Display name for {{ $dashboard['label'] }}</label>
+                                            <label class="visually-hidden" for="{{ $nameId }}">Display Name for {{ $dashboard['label'] }}</label>
                                             <input class="{{ inputClass($nameField, 'form-control form-control-sm') }}"
                                                 id="{{ $nameId }}" name="data[module_names][{{ $moduleKey }}]" type="text" maxlength="100"
                                                 value="{{ getValue($nameField, null, $values['data']['module_names'][$moduleKey] ?? '') }}"
@@ -248,12 +290,12 @@
                     @error('data.encryption')<div class="invalid-feedback d-block" id="email-encryption-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="email-from-address">From email address</label>
+                    <label class="form-label" for="email-from-address">From Email Address</label>
                     <input class="{{ inputClass('data.from_address') }}" id="email-from-address" name="data[from_address]" type="email" value="{{ getValue('data.from_address', null, $values['data']['from_address'] ?? '') }}" maxlength="255" autocomplete="email" {{ inputAttrs('data.from_address', 'email-from-address') }}>
                     @error('data.from_address')<div class="invalid-feedback d-block" id="email-from-address-error">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="email-from-name">From name</label>
+                    <label class="form-label" for="email-from-name">From Name</label>
                     <input class="{{ inputClass('data.from_name') }}" id="email-from-name" name="data[from_name]" type="text" value="{{ getValue('data.from_name', null, $values['data']['from_name'] ?? '') }}" maxlength="255" autocomplete="organization" {{ inputAttrs('data.from_name', 'email-from-name') }}>
                     @error('data.from_name')<div class="invalid-feedback d-block" id="email-from-name-error">{{ $message }}</div>@enderror
                 </div>
@@ -303,7 +345,7 @@
                 <summary class="small fw-semibold">Advanced</summary>
                 <div class="row g-3 mt-0">
                     <div class="col-md-6">
-                        <label class="form-label" for="sms-provider">Provider name</label>
+                        <label class="form-label" for="sms-provider">Provider Name</label>
                         <input class="{{ inputClass('data.provider') }}" id="sms-provider" name="data[provider]" type="text"
                             value="{{ getValue('data.provider', null, $values['data']['provider'] ?? '') }}"
                             maxlength="100" {{ inputAttrs('data.provider', 'sms-provider') }}>
@@ -323,19 +365,19 @@
                         <select class="{{ inputClass('data.body_format', 'form-select') }}" id="sms-body-format"
                             name="data[body_format]" {{ inputAttrs('data.body_format', 'sms-body-format') }}>
                             <option value="json" {{ getSelected('json', 'data.body_format', null, $smsBodyFormat) }}>JSON</option>
-                            <option value="form" {{ getSelected('form', 'data.body_format', null, $smsBodyFormat) }}>Form encoded</option>
+                            <option value="form" {{ getSelected('form', 'data.body_format', null, $smsBodyFormat) }}>Form Encoded</option>
                         </select>
                         @error('data.body_format')<div class="invalid-feedback d-block" id="sms-body-format-error">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="sms-success-field">Success response field</label>
+                        <label class="form-label" for="sms-success-field">Success Response Field</label>
                         <input class="{{ inputClass('data.success_field') }}" id="sms-success-field" name="data[success_field]" type="text"
                             value="{{ getValue('data.success_field', null, $values['data']['success_field'] ?? '') }}"
                             maxlength="100" placeholder="response_code" {{ inputAttrs('data.success_field', 'sms-success-field', 'sms-success-help') }}>
                         @error('data.success_field')<div class="invalid-feedback d-block" id="sms-success-field-error">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="sms-success-value">Success value</label>
+                        <label class="form-label" for="sms-success-value">Success Value</label>
                         <input class="{{ inputClass('data.success_value') }}" id="sms-success-value" name="data[success_value]" type="text"
                             value="{{ getValue('data.success_value', null, $values['data']['success_value'] ?? '') }}"
                             maxlength="100" placeholder="202" {{ inputAttrs('data.success_value', 'sms-success-value', 'sms-success-help') }}>
@@ -345,7 +387,7 @@
                         <p class="form-text mb-0" id="sms-success-help">Leave the response field blank to use HTTP success only. Otherwise match the field and value in your provider's JSON response.</p>
                     </div>
                     <div class="col-12">
-                        <label class="form-label" for="sms-failure-values">Confirmed rejection values</label>
+                        <label class="form-label" for="sms-failure-values">Confirmed Rejection Value</label>
                         <input class="{{ inputClass('data.failure_values') }}" id="sms-failure-values" name="data[failure_values]" type="text"
                             value="{{ getValue('data.failure_values', null, $values['data']['failure_values'] ?? '') }}"
                             maxlength="1000" placeholder="false" {{ inputAttrs('data.failure_values', 'sms-failure-values', 'sms-failure-help') }}>
@@ -358,22 +400,163 @@
             </details>
         @elseif ($setting->group === 'manual')
             <div>
-                <label class="form-label" for="manual-instructions">Payment instructions</label>
+                <label class="form-label" for="manual-instructions">Payment Instructions</label>
                 <textarea
                     class="{{ inputClass('data.instructions') }}"
                     id="manual-instructions"
                     name="data[instructions]"
-                    rows="4"
+                    rows="1"
                     maxlength="4000"
                     {{ inputAttrs('data.instructions', 'manual-instructions', 'manual-instructions-help') }}
                 >{{ getValue('data.instructions', null, $values['data']['instructions']) }}</textarea>
-                <div class="form-text" id="manual-instructions-help">
-                    Tell customers where to send payment and which reference to submit for review.
-                </div>
+
                 @error('data.instructions')
                     <div class="invalid-feedback d-block" id="manual-instructions-error">{{ $message }}</div>
                 @enderror
             </div>
+            <section class="mt-3" aria-labelledby="manual-methods-heading" data-manual-method-editor>
+                <input type="hidden" name="data[methods_present]" value="1">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                    <h3 class="h6 mb-1" id="manual-methods-heading">Manual Payment Method</h3>
+                    {{-- <p class="form-text mb-0">Add a method and as many account/detail rows as needed. Details are shown to the payer.</p> --}}
+                </div>
+                <button class="btn btn-outline-primary btn-sm" type="button" data-manual-method-add>Add Method</button>
+                </div>
+                @error('data.methods')
+                <div class="invalid-feedback d-block mb-3">{{ $message }}</div>
+                @enderror
+                <div data-manual-method-list>
+                @foreach ($manualMethods as $methodIndex => $method)
+                    <fieldset class="border rounded p-2 p-md-3 mb-2" data-manual-method-row data-method-index="{{ $methodIndex }}">
+                        <legend class="float-none w-auto px-2 fs-6">Payment Method</legend>
+                        <input type="hidden" name="data[methods][{{ $methodIndex }}][id]" value="{{ $method['id'] }}">
+                        <div class="row g-2">
+                            <div class="col-md-6 col-lg-6">
+                                <label class="form-label" for="manual-method-{{ $methodIndex }}-name">Method Name</label>
+                                <div class="input-group">
+                                     <input class="{{ inputClass('data.methods.'.$methodIndex.'.name') }}"
+                                    id="manual-method-{{ $methodIndex }}-name" name="data[methods][{{ $methodIndex }}][name]"
+                                    value="{{ $method['name'] }}" maxlength="80" required
+                                    {{ inputAttrs('data.methods.'.$methodIndex.'.name') }}>
+                                @error('data.methods.'.$methodIndex.'.name')
+                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @enderror
+                                    <button class="btn btn-outline-danger" type="button" data-manual-method-remove><i class="fa-solid fa-trash-can"></i> Method</button>
+                                </div>
+
+
+                            </div>
+
+                            <div class="col-12">
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                    <span class="form-label mb-0">Key/Value Details</span>
+                                    <button class="btn btn-outline-success btn-sm" type="button" data-manual-detail-add>Add Detail</button>
+                                </div>
+                                <div class="row g-2 d-none d-md-flex mb-1" aria-hidden="true">
+                                    <div class="col-md-5 small text-body-secondary">Label</div>
+                                    <div class="col-md-5 small text-body-secondary">Value</div>
+                                </div>
+                                <div data-manual-method-details-list>
+                                    @foreach ($method['details'] as $detailIndex => $detail)
+                                        <div class="row g-2 align-items-end mb-2" data-manual-detail-row data-detail-index="{{ $detailIndex }}">
+                                            <div class="col-md-5">
+                                                <label class="form-label small mb-1 d-md-none" for="manual-method-{{ $methodIndex }}-detail-{{ $detailIndex }}-label">Label</label>
+                                                <input class="{{ inputClass('data.methods.'.$methodIndex.'.details.'.$detailIndex.'.label') }}"
+                                                    id="manual-method-{{ $methodIndex }}-detail-{{ $detailIndex }}-label"
+                                                    name="data[methods][{{ $methodIndex }}][details][{{ $detailIndex }}][label]"
+                                                    value="{{ $detail['label'] }}" maxlength="80"
+                                                    aria-label="Label"
+                                                    {{ inputAttrs('data.methods.'.$methodIndex.'.details.'.$detailIndex.'.label') }}>
+                                                @error('data.methods.'.$methodIndex.'.details.'.$detailIndex.'.label')
+                                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                                @enderror
+                                            </div>
+                                            <div class="col-md-5">
+                                                <label class="form-label small mb-1 d-md-none" for="manual-method-{{ $methodIndex }}-detail-{{ $detailIndex }}-value">Value</label>
+                                                <input class="{{ inputClass('data.methods.'.$methodIndex.'.details.'.$detailIndex.'.value') }}"
+                                                    id="manual-method-{{ $methodIndex }}-detail-{{ $detailIndex }}-value"
+                                                    name="data[methods][{{ $methodIndex }}][details][{{ $detailIndex }}][value]"
+                                                    value="{{ $detail['value'] }}" maxlength="1000"
+                                                    aria-label="Value"
+                                                    {{ inputAttrs('data.methods.'.$methodIndex.'.details.'.$detailIndex.'.value') }}>
+                                                @error('data.methods.'.$methodIndex.'.details.'.$detailIndex.'.value')
+                                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                                @enderror
+                                            </div>
+                                            <div class="col-md-2">
+                                                <button class="btn btn-outline-danger btn-sm" type="button" data-manual-detail-remove>Remove</button>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                        <template data-manual-detail-template>
+                            <div class="row g-2 align-items-end mb-2" data-manual-detail-row data-detail-index="__DETAIL_INDEX__">
+                                <div class="col-md-5">
+                                    <label class="form-label" for="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-label">Label</label>
+                                    <input class="form-control" id="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-label"
+                                        name="data[methods][__METHOD_INDEX__][details][__DETAIL_INDEX__][label]" maxlength="80">
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label" for="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-value">Value</label>
+                                    <input class="form-control" id="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-value"
+                                        name="data[methods][__METHOD_INDEX__][details][__DETAIL_INDEX__][value]" maxlength="1000">
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-outline-danger btn-sm" type="button" data-manual-detail-remove>Remove</button>
+                                </div>
+                            </div>
+                        </template>
+                    </fieldset>
+                @endforeach
+                </div>
+                <template data-manual-method-template>
+                <fieldset class="border rounded p-2 p-md-3 mb-2" data-manual-method-row data-method-index="__METHOD_INDEX__">
+                    <legend class="float-none w-auto px-2 fs-6">Payment Method</legend>
+                    <input type="hidden" name="data[methods][__METHOD_INDEX__][id]" value="__METHOD_ID__">
+                    <div class="row g-2">
+                        <div class="col-md-6 col-lg-4">
+                            <label class="form-label" for="manual-method-__METHOD_INDEX__-name">Method Name</label>
+                            <input class="form-control" id="manual-method-__METHOD_INDEX__-name"
+                                name="data[methods][__METHOD_INDEX__][name]" maxlength="80" required>
+                        </div>
+                        <div class="col-auto d-flex align-items-end">
+                            <button class="btn btn-outline-danger btn-sm" type="button" data-manual-method-remove>Remove Method</button>
+                        </div>
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <span class="form-label mb-0">Key/Value Details</span>
+                                <button class="btn btn-outline-secondary btn-sm" type="button" data-manual-detail-add>Add Detail</button>
+                            </div>
+                            <div class="row g-2 d-none d-md-flex mb-1" aria-hidden="true">
+                                <div class="col-md-5 small text-body-secondary">Label</div>
+                                <div class="col-md-5 small text-body-secondary">Value</div>
+                            </div>
+                            <div data-manual-method-details-list></div>
+                        </div>
+                    </div>
+                    <template data-manual-detail-template>
+                        <div class="row g-2 align-items-end mb-2" data-manual-detail-row data-detail-index="__DETAIL_INDEX__">
+                            <div class="col-md-5">
+                                <label class="form-label small mb-1 d-md-none" for="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-label">Label</label>
+                                <input class="form-control" id="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-label"
+                                    name="data[methods][__METHOD_INDEX__][details][__DETAIL_INDEX__][label]" maxlength="80" aria-label="Label">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small mb-1 d-md-none" for="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-value">Value</label>
+                                <input class="form-control" id="manual-method-__METHOD_INDEX__-detail-__DETAIL_INDEX__-value"
+                                    name="data[methods][__METHOD_INDEX__][details][__DETAIL_INDEX__][value]" maxlength="1000" aria-label="Value">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-outline-danger btn-sm" type="button" data-manual-detail-remove>Remove</button>
+                            </div>
+                        </div>
+                    </template>
+                </fieldset>
+                </template>
+            </section>
         @endif
 
     </fieldset>

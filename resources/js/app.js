@@ -1717,11 +1717,138 @@ function initializePatientInvestigationForm(form) {
     updateAmount();
 }
 
+function initializeInvoicePaymentModal(modal) {
+    const $modal = $(modal);
+    const form = $modal.find('[data-invoice-payment-modal-form]').get(0);
+    const $form = $(form);
+    const $amount = $form.find('[data-invoice-payment-amount]');
+    const $amountError = $form.find('[data-invoice-payment-amount-error]');
+    const $error = $form.find('[data-invoice-payment-error]');
+    const idempotencyKeys = new Map();
+
+    function clearErrors() {
+        $error.text('').prop('hidden', true);
+        $amountError.text('').prop('hidden', true);
+        $amount.removeClass('is-invalid').removeAttr('aria-invalid');
+    }
+
+    $modal.on('show.bs.modal.invoicePayment', event => {
+        const trigger = event.relatedTarget;
+        if (!trigger) {
+            return;
+        }
+
+        const data = trigger.dataset;
+        let idempotencyKey = idempotencyKeys.get(data.invoiceId);
+        if (!idempotencyKey) {
+            idempotencyKey = window.crypto && typeof window.crypto.randomUUID === 'function'
+                ? window.crypto.randomUUID()
+                : $form.find('[data-invoice-payment-idempotency]').val();
+            idempotencyKeys.set(data.invoiceId, idempotencyKey);
+        }
+
+        clearErrors();
+        $form.find('[data-invoice-payment-id]').val(data.invoiceId);
+        $form.find('[data-invoice-payment-idempotency]').val(idempotencyKey);
+        $form.find('[data-invoice-payment-label]').val(data.invoiceLabel);
+        $form.find('[data-invoice-payment-workspace]').text(data.invoiceWorkspace);
+        $form.find('[data-invoice-payment-currency]').text(data.invoiceCurrency);
+        $form.find('[data-invoice-payment-balance]').text(data.invoiceBalance);
+        $amount.val(data.invoiceBalance);
+    });
+
+    $form.on('submit.invoicePayment', function (event) {
+        event.preventDefault();
+        if (!form.reportValidity()) {
+            return;
+        }
+
+        const submitter = event.originalEvent?.submitter;
+        const values = $form.serializeArray();
+        if (submitter?.name && !submitter.disabled) {
+            values.push({ name: submitter.name, value: submitter.value });
+        }
+        if (!startFormSubmission(form, submitter)) {
+            return;
+        }
+        clearErrors();
+
+        $.ajax({
+            url: $form.attr('action'),
+            method: 'POST',
+            data: values,
+            dataType: 'json',
+            headers: { Accept: 'application/json' },
+            timeout: 30000,
+        }).done((_, __, xhr) => {
+            if (xhr.status !== 201) {
+                window.showToast('The payment response could not be confirmed. Refresh the invoice before trying again.', 'error');
+                return;
+            }
+
+            resetFormSubmission(form);
+            $modal.modal('hide');
+            window.showToast('Payment recorded.', 'success');
+            window.setTimeout(() => window.location.reload(), 1500);
+        }).fail(xhr => {
+            const errors = xhr.responseJSON?.errors ?? {};
+            const amountError = Array.isArray(errors.amount) ? errors.amount[0] : errors.amount;
+            const invoiceError = Array.isArray(errors.invoice_id) ? errors.invoice_id[0] : errors.invoice_id;
+            const recordError = Array.isArray(errors.record) ? errors.record[0] : errors.record;
+
+            if (recordError) {
+                window.showToast(recordError, 'error');
+            } else if (invoiceError) {
+                $error.text(invoiceError).prop('hidden', false);
+                $error.trigger('focus');
+            } else if (amountError) {
+                $amount.addClass('is-invalid').attr('aria-invalid', 'true');
+                $amountError.text(amountError).prop('hidden', false);
+                $amount.trigger('focus');
+            } else {
+                window.showToast(xhr.responseJSON?.message || 'The payment could not be recorded. Please try again.', 'error');
+            }
+        }).always(() => resetFormSubmission(form));
+    });
+}
+
+function initializePublicCheckoutStatus(form) {
+    const key = `public-checkout-status:${form.dataset.attemptId}`;
+    const windowDuration = 60000;
+    const maximumChecks = 4;
+    const now = Date.now();
+    const savedState = window.sessionStorage.getItem(key);
+    let state = savedState ? JSON.parse(savedState) : null;
+
+    if (!state || !Number.isSafeInteger(state.count) || !Number.isSafeInteger(state.startedAt)
+        || now - state.startedAt >= windowDuration) {
+        state = { count: 0, startedAt: now };
+    }
+
+    if (state.count >= maximumChecks) {
+        const delay = Math.max(1000, state.startedAt + windowDuration - now);
+        window.setTimeout(() => {
+            window.sessionStorage.removeItem(key);
+            window.location.reload();
+        }, delay);
+        return;
+    }
+
+    const delay = state.count === 0 ? 1500 : 15000;
+    window.setTimeout(() => {
+        state.count++;
+        window.sessionStorage.setItem(key, JSON.stringify(state));
+        form.submit();
+    }, delay);
+}
+
 // Invoice rows keep stable input indexes while items are added or removed.
 function initializeInvoiceEditor(editor) {
     const $editor = $(editor);
     const $items = $editor.find('[data-invoice-items]');
     const template = $editor.find('template[data-invoice-template]')[0];
+    const $tenant = $editor.find('#tenant-id[name="tenant_id"]');
+    const $currency = $editor.find('#invoice-currency');
     let nextIndex = 0;
 
     if (!$items.length || !template) {
@@ -1741,6 +1868,58 @@ function initializeInvoiceEditor(editor) {
         const count = $items.children('[data-invoice-item]').length;
         $editor.find('[data-invoice-add]').prop('disabled', count >= 100);
         $items.find('[data-invoice-remove]').prop('disabled', count <= 1);
+        $items.find('[data-invoice-plan-item] [data-invoice-remove]').prop('disabled', true);
+    }
+
+    function updatePlanItem() {
+        const option = $tenant.find('option:selected').get(0);
+        const selected = $tenant.hasClass('select2-hidden-accessible')
+            ? $tenant.select2('data')[0]
+            : null;
+        const optionData = option?.dataset ?? {};
+        const plan = {
+            planAvailable: selected?.planAvailable ?? optionData.planAvailable ?? '0',
+            planCurrency: selected?.planCurrency ?? optionData.planCurrency ?? '',
+            planDescription: selected?.planDescription ?? optionData.planDescription ?? '',
+            planPrice: selected?.planPrice ?? optionData.planPrice ?? '',
+        };
+        const $row = $items.children('[data-invoice-plan-item]').first();
+        const $firstRow = $items.children('[data-invoice-item]').first();
+        let $target = $row.length ? $row : $firstRow;
+        const $description = $target.find('input[name$="[description]"]');
+        const $amount = $target.find('input[name$="[unit_amount]"]');
+        const isBlank = !$description.val()?.trim() && ['0.00', '0', ''].includes(($amount.val() ?? '').trim());
+
+        $currency.val(plan.planAvailable === '1' && plan.planCurrency
+            ? plan.planCurrency
+            : $currency.data('defaultCurrency'));
+
+        if (plan.planAvailable !== '1') {
+            if ($row.length) {
+                $description.val('');
+                $target.find('input[name$="[quantity]"]').val('1');
+                $amount.val('');
+                $target.removeAttr('data-invoice-plan-item');
+            }
+            return;
+        }
+
+        if (!$row.length && !isBlank) {
+            if ($items.children('[data-invoice-item]').length >= 100) {
+                window.showToast('Select the workspace before adding 100 invoice items.', 'warning');
+                return;
+            }
+
+            const row = $(template).html().replaceAll('__INDEX__', String(nextIndex++));
+            $items.prepend(row);
+            $target = $items.children('[data-invoice-item]').first();
+        }
+
+        $target.attr('data-invoice-plan-item', '');
+        $target.find('input[name$="[description]"]').val(plan.planDescription);
+        $target.find('input[name$="[quantity]"]').val('1');
+        $target.find('input[name$="[unit_amount]"]').val(plan.planPrice);
+        updateControls();
     }
 
     function addItem() {
@@ -1765,29 +1944,146 @@ function initializeInvoiceEditor(editor) {
 
     $editor.on('click.invoiceEditor', '[data-invoice-add]', addItem);
     $editor.on('click.invoiceEditor', '[data-invoice-remove]', removeItem);
+    $tenant.on('change.invoiceEditor', updatePlanItem);
 
     updateControls();
+    if ($tenant.length && $tenant.val()) updatePlanItem();
 }
 
-// Only a manual payment exposes its original required payment fields.
+function initializeManualPaymentEditor(editor) {
+    const $editor = $(editor);
+    const $list = $editor.find('[data-manual-method-list]');
+    const methodTemplate = $editor.find('template[data-manual-method-template]')[0];
+    let nextMethodIndex = 0;
+
+    if (!$list.length || !methodTemplate) {
+        return;
+    }
+
+    $list.children('[data-manual-method-row]').each(function () {
+        const $method = $(this);
+        const methodIndex = Number($method.attr('data-method-index'));
+        if (Number.isSafeInteger(methodIndex)) {
+            nextMethodIndex = Math.max(nextMethodIndex, methodIndex + 1);
+        }
+
+        let nextDetailIndex = 0;
+        $method.find('[data-manual-detail-row]').each(function () {
+            const detailIndex = Number($(this).attr('data-detail-index'));
+            if (Number.isSafeInteger(detailIndex)) {
+                nextDetailIndex = Math.max(nextDetailIndex, detailIndex + 1);
+            }
+        });
+        $method.data('nextDetailIndex', nextDetailIndex);
+    });
+
+    function updateMethodButton() {
+        $editor.find('[data-manual-method-add]').prop('disabled', $list.children('[data-manual-method-row]').length >= 20);
+    }
+
+    function addDetail($method) {
+        const detailTemplate = $method.find('template[data-manual-detail-template]')[0];
+        if (!detailTemplate || $method.find('[data-manual-detail-row]').length >= 30) {
+            return;
+        }
+
+        const methodIndex = $method.attr('data-method-index');
+        const detailIndex = Number($method.data('nextDetailIndex')) || 0;
+        $method.data('nextDetailIndex', detailIndex + 1);
+        const html = detailTemplate.innerHTML
+            .replace(/__METHOD_INDEX__/g, methodIndex)
+            .replace(/__DETAIL_INDEX__/g, String(detailIndex));
+        $method.find('[data-manual-method-details-list]').append(document.createRange().createContextualFragment(html));
+    }
+
+    function createMethodId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+            const value = Math.floor(Math.random() * 16);
+            return (character === 'x' ? value : (value & 0x3) | 0x8).toString(16);
+        });
+    }
+
+    $editor.on('click.manualMethods', '[data-manual-method-add]', () => {
+        if ($list.children('[data-manual-method-row]').length >= 20) {
+            return;
+        }
+
+        const html = methodTemplate.innerHTML
+            .replace(/__METHOD_INDEX__/g, String(nextMethodIndex))
+            .replace(/__METHOD_ID__/g, createMethodId());
+        const fragment = document.createRange().createContextualFragment(html);
+        $list.append(fragment);
+        const $method = $list.children('[data-manual-method-row]').last();
+        $method.data('nextDetailIndex', 0);
+        addDetail($method);
+        nextMethodIndex++;
+        updateMethodButton();
+    });
+
+    $editor.on('click.manualMethods', '[data-manual-method-remove]', function () {
+        $(this).closest('[data-manual-method-row]').remove();
+        updateMethodButton();
+    });
+    $editor.on('click.manualMethods', '[data-manual-detail-add]', function () {
+        addDetail($(this).closest('[data-manual-method-row]'));
+    });
+    $editor.on('click.manualMethods', '[data-manual-detail-remove]', function () {
+        $(this).closest('[data-manual-detail-row]').remove();
+    });
+
+    updateMethodButton();
+}
+
+// Only a manual payment exposes its submission details.
 function initializePaymentProvider(select) {
     const $select = $(select);
     const $form = $(select.form);
     const $fields = $form.find('[data-manual-payment-fields]');
+    const $amount = $form.find('[data-payment-amount]');
+    const $manualMethod = $form.find('[data-manual-method]');
+    const $manualMethodDetails = $form.find('[data-manual-method-details]');
     const requiredInputs = new Set($fields.find(':input[required]').toArray());
+
+    function updateMethodDetails() {
+        const selectedId = $manualMethod.val();
+        $manualMethodDetails.children('[data-manual-method-id]').each(function () {
+            $(this).prop('hidden', this.dataset.manualMethodId !== selectedId);
+        });
+    }
 
     function updateFields() {
         const manual = $select.val() === 'manual';
         const $method = $select.find('option:selected');
-        $form.find('[data-payment-extra-charge]').text($method.attr('data-extra-charge') ?? '0.00');
-        $form.find('[data-payment-total]').text($method.attr('data-total') ?? '0.00');
         $fields.prop('hidden', !manual);
         $fields.find(':input').each(function () {
             $(this).prop({ disabled: !manual, required: manual && requiredInputs.has(this) });
         });
+        updateMethodDetails();
+        updateTotals($method);
+    }
+
+    function updateTotals($method) {
+        const amount = parseClinicalDecimal($amount.val());
+        const percent = parseClinicalDecimal($method.attr('data-extra-charge-percent') ?? '0');
+        const balance = parseClinicalDecimal($amount.data('paymentBalance'));
+
+        if (amount === null || percent === null || balance === null || amount > balance) {
+            $form.find('[data-payment-extra-charge], [data-payment-total]').text('—');
+            return;
+        }
+
+        const charge = roundRatio(amount * percent, 10000n);
+        $form.find('[data-payment-extra-charge]').text(formatAmount(charge));
+        $form.find('[data-payment-total]').text(formatAmount(amount + charge));
     }
 
     $select.on('change.paymentProvider', updateFields);
+    $manualMethod.on('change.paymentProvider', updateMethodDetails);
+    $amount.on('input.paymentProvider', updateFields);
     updateFields();
 }
 
@@ -1987,6 +2283,9 @@ $(() => {
     $('[data-refund-form]').each((_, form) => initializeRefundForm(form));
     $('[data-due-collection-form]').each((_, form) => initializeDueCollectionForm(form));
     $('[data-invoice-editor]').each((_, editor) => initializeInvoiceEditor(editor));
+    $('[data-invoice-payment-modal]').each((_, modal) => initializeInvoicePaymentModal(modal));
+    $('[data-public-checkout-auto-status]').each((_, form) => initializePublicCheckoutStatus(form));
+    $('[data-manual-method-editor]').each((_, editor) => initializeManualPaymentEditor(editor));
     $('[data-payment-provider]').each((_, select) => initializePaymentProvider(select));
     $('#deployment-form').each((_, form) => initializeDeploymentForm(form));
 });

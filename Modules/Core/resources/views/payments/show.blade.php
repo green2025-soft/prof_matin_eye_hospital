@@ -31,9 +31,9 @@
             <dt class="col-sm-4">Invoice</dt>
             <dd class="col-sm-8">
                 @if ($invoiceUrl)
-                    <a href="{{ $invoiceUrl }}">{{ $payment->invoice->number }}</a>
+                    <a href="{{ $invoiceUrl }}">{{ $invoiceLabel }}</a>
                 @else
-                    {{ $payment->invoice->number }}
+                    {{ $invoiceLabel }}
                 @endif
             </dd>
             <dt class="col-sm-4">Date</dt>

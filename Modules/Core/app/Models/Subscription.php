@@ -16,6 +16,8 @@ use Modules\Core\Services\ContextCache;
 #[UsePolicy(SubscriptionPolicy::class)]
 class Subscription extends CoreModel
 {
+    public const MAX_INVOICE_GENERATION_DAYS = 255;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_TRIALING = 'trialing';
@@ -39,7 +41,7 @@ class Subscription extends CoreModel
 
     protected $attributes = ['status' => self::STATUS_PENDING, 'cancel_at_period_end' => false];
 
-    protected array $exposed = ['id', 'tenant_id', 'plan_id', 'status', 'price_minor', 'currency', 'billing_interval', 'starts_at', 'trial_ends_at', 'current_period_starts_at', 'current_period_ends_at', 'ends_at', 'cancel_at_period_end', 'created_at'];
+    protected array $exposed = ['id', 'tenant_id', 'plan_id', 'status', 'price_minor', 'currency', 'billing_interval', 'invoice_generation_days_before', 'starts_at', 'trial_ends_at', 'current_period_starts_at', 'current_period_ends_at', 'ends_at', 'cancel_at_period_end', 'created_at'];
 
     protected array $searchable = [];
 
@@ -68,6 +70,7 @@ class Subscription extends CoreModel
     {
         return [
             'price_minor' => 'integer',
+            'invoice_generation_days_before' => 'integer',
             'starts_at' => 'immutable_datetime',
             'trial_ends_at' => 'immutable_datetime',
             'current_period_starts_at' => 'immutable_datetime',
@@ -90,6 +93,61 @@ class Subscription extends CoreModel
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);
+    }
+
+    public function outstandingInvoice(): ?Invoice
+    {
+        return $this->invoices()
+            ->whereIn('status', [Invoice::STATUS_ISSUED, Invoice::STATUS_PARTIALLY_PAID])
+            ->whereColumn('paid_minor', '<', 'total_minor')
+            ->orderByDesc('period_start')
+            ->orderByDesc('id')
+            ->first(['id', 'status', 'due_at']);
+    }
+
+    public function currentPeriodInvoice(): ?Invoice
+    {
+        if ($this->current_period_starts_at === null || $this->current_period_ends_at === null) {
+            return null;
+        }
+
+        return $this->invoices()
+            ->where('period_start', $this->current_period_starts_at)
+            ->where('period_end', $this->current_period_ends_at)
+            ->where('status', '!=', Invoice::STATUS_VOID)
+            ->orderByDesc('id')
+            ->first(['id', 'status', 'due_at']);
+    }
+
+    public function upcomingPeriodInvoice(): ?Invoice
+    {
+        if ($this->current_period_ends_at === null) {
+            return null;
+        }
+
+        $periodStart = $this->current_period_ends_at;
+        $periodEnd = $this->periodEnd($periodStart);
+
+        $invoice = $this->invoices()
+            ->where('period_start', $periodStart)
+            ->where('period_end', $periodEnd)
+            ->where('status', '!=', Invoice::STATUS_VOID)
+            ->orderByDesc('id')
+            ->first(['id', 'status', 'due_at']);
+
+        if ($invoice !== null) {
+            return $invoice;
+        }
+
+        $periodStart = $this->periodStartOnOrAfter($periodStart);
+        $periodEnd = $this->periodEnd($periodStart);
+
+        return $this->invoices()
+            ->where('period_start', $periodStart)
+            ->where('period_end', $periodEnd)
+            ->where('status', '!=', Invoice::STATUS_VOID)
+            ->orderByDesc('id')
+            ->first(['id', 'status', 'due_at']);
     }
 
     public static function forTenant(Tenant $tenant): ?self
@@ -132,16 +190,48 @@ class Subscription extends CoreModel
     {
         $now = now();
 
-        if ($this->starts_at === null || $this->starts_at->isAfter($now)
-            || $this->current_period_starts_at === null || $this->current_period_starts_at->isAfter($now)) {
+        if ($this->starts_at === null || $this->starts_at->isAfter($now)) {
             return false;
         }
 
         if ($this->status === self::STATUS_TRIALING) {
-            return $this->trial_ends_at !== null && $this->trial_ends_at->isAfter($now);
+            return $this->trial_ends_at !== null && $this->trial_ends_at->endOfDay()->greaterThanOrEqualTo($now);
         }
 
-        return $this->status === self::STATUS_ACTIVE && $this->current_period_ends_at !== null && $this->current_period_ends_at->isAfter($now);
+        if (in_array($this->status, [self::STATUS_PENDING, self::STATUS_PAST_DUE], true)) {
+            $invoice = $this->currentPeriodInvoice();
+
+            if ($invoice === null
+                || ! in_array($invoice->status, [Invoice::STATUS_ISSUED, Invoice::STATUS_PARTIALLY_PAID], true)) {
+                return false;
+            }
+
+            $dueAt = $invoice->due_at ?? $this->current_period_starts_at;
+
+            return $dueAt !== null && $dueAt->endOfDay()->greaterThanOrEqualTo($now);
+        }
+
+        if ($this->current_period_starts_at === null) {
+            return false;
+        }
+
+        if ($this->status === self::STATUS_ACTIVE && $this->current_period_ends_at !== null
+            && $this->current_period_ends_at->endOfDay()->lessThan($now)) {
+            $invoice = $this->upcomingPeriodInvoice();
+
+            if ($invoice === null
+                || ! in_array($invoice->status, [Invoice::STATUS_ISSUED, Invoice::STATUS_PARTIALLY_PAID], true)
+                || $invoice->due_at === null
+                || ! $invoice->due_at->greaterThan($this->current_period_ends_at)) {
+                return false;
+            }
+
+            return $invoice->due_at->endOfDay()->greaterThanOrEqualTo($now);
+        }
+
+        return in_array($this->status, [self::STATUS_ACTIVE, self::STATUS_PAST_DUE], true)
+            && $this->current_period_ends_at !== null
+            && $this->current_period_ends_at->endOfDay()->greaterThanOrEqualTo($now);
     }
 
     public function allowsFeature(string $key): bool
@@ -154,10 +244,56 @@ class Subscription extends CoreModel
         return $this->isUsable() && ($this->plan->user_limit === null || $currentCount < $this->plan->user_limit);
     }
 
+    public function periodStartOnOrAfter(CarbonInterface $date): CarbonImmutable
+    {
+        $candidate = CarbonImmutable::instance($date);
+        $anchorDay = $this->starts_at?->day ?? $candidate->day;
+
+        if ($this->billing_interval === 'yearly') {
+            $anchorMonth = $this->starts_at?->month ?? $candidate->month;
+            $periodStart = $candidate->setDate($candidate->year, $anchorMonth, 1);
+            $periodStart = $periodStart->setDay(min($anchorDay, $periodStart->daysInMonth));
+
+            if ($periodStart->lessThan($candidate)) {
+                $nextYear = $candidate->year + 1;
+                $periodStart = $candidate->setDate($nextYear, $anchorMonth, 1);
+                $periodStart = $periodStart->setDay(min($anchorDay, $periodStart->daysInMonth));
+            }
+
+            return $periodStart;
+        }
+
+        $periodStart = $candidate->setDay(min($anchorDay, $candidate->daysInMonth));
+
+        if ($periodStart->lessThan($candidate)) {
+            $nextMonth = $candidate->addMonthNoOverflow();
+            $periodStart = $nextMonth->setDay(min($anchorDay, $nextMonth->daysInMonth));
+        }
+
+        return $periodStart;
+    }
+
     public function periodEnd(CarbonInterface $start): CarbonImmutable
     {
-        $date = CarbonImmutable::instance($start);
+        $date = $this->periodStartOnOrAfter($start);
 
-        return $this->billing_interval === 'yearly' ? $date->addYearNoOverflow() : $date->addMonthNoOverflow();
+        if ($this->billing_interval === 'yearly') {
+            $anchorMonth = $this->starts_at?->month ?? $date->month;
+            $anchorDay = $this->starts_at?->day ?? $date->day;
+            $next = $date->setDate($date->year, $anchorMonth, 1);
+            $next = $next->setDay(min($anchorDay, $next->daysInMonth));
+
+            if (! $next->isAfter($date)) {
+                $next = $next->setDate($date->year + 1, $anchorMonth, 1);
+                $next = $next->setDay(min($anchorDay, $next->daysInMonth));
+            }
+
+            return $next;
+        }
+
+        $next = $date->addMonthNoOverflow();
+        $anchorDay = $this->starts_at?->day ?? $date->day;
+
+        return $next->setDay(min($anchorDay, $next->daysInMonth));
     }
 }

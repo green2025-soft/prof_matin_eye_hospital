@@ -14,7 +14,7 @@ class PlanController extends BaseController
 {
     protected string $model = Plan::class;
 
-    protected string $title = 'Plan';
+    protected string $title = 'Package Plan';
 
     protected string $views = 'core::plans';
 

@@ -18,7 +18,7 @@
             <div class="col-md">
                 <label class="form-label small" for="permission-area">Area</label>
                 <select class="form-select" id="permission-area" data-permission-area>
-                    <option value="">All areas</option>
+                    <option value="">All Area</option>
                     @foreach ($areas as $area)
                         <option value="{{ $area['key'] }}">{{ $area['label'] }}</option>
                     @endforeach
@@ -27,7 +27,7 @@
             <div class="col-md">
                 <label class="form-label small" for="permission-group">Group</label>
                 <select class="form-select" id="permission-group" data-permission-group>
-                    <option value="">All groups</option>
+                    <option value="">All Group</option>
                     @foreach ($areas as $area)
                         @foreach ($area['groups'] as $group)
                             <option value="{{ $group['key'] }}" data-area-key="{{ $area['key'] }}">{{ $area['label'] }} / {{ $group['label'] }}</option>
@@ -36,7 +36,7 @@
                 </select>
             </div>
             <div class="col-md-5">
-                <label class="form-label small" for="permission-search">Search permissions</label>
+                <label class="form-label small" for="permission-search">Search Permission</label>
                 <div class="app-input-wrap app-search-field">
                     <i class="fa-solid fa-magnifying-glass app-search-icon" aria-hidden="true"></i>
                     <input class="form-control" id="permission-search" type="search" placeholder="Search an action or permission name..." data-permission-search>
@@ -65,7 +65,7 @@
                     <tr>
                         <th scope="col">Area</th>
                         <th scope="col">Group</th>
-                        <th scope="col">Permissions</th>
+                        <th scope="col">Permission</th>
                     </tr>
                 </thead>
                 <tbody>

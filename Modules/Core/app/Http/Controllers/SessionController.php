@@ -13,6 +13,7 @@ use Modules\Core\Contracts\TenantAccounts;
 use Modules\Core\Http\Requests\LoginRequest;
 use Modules\Core\Models\Account;
 use Modules\Core\Models\Admin;
+use Modules\Core\Models\Invoice;
 use Modules\Core\Models\Tenant;
 
 class SessionController extends Controller
@@ -27,13 +28,30 @@ class SessionController extends Controller
             $accountType = 'user';
         }
 
+        $dueInvoices = collect();
+        $tenant = Tenant::current();
+
+        if (! $central && $tenant !== null) {
+            $dueInvoices = Invoice::where('tenant_id', $tenant->getKey())
+                ->whereNotNull('issued_at')
+                ->whereNotNull('public_token')
+                ->whereIn('status', [Invoice::STATUS_ISSUED, Invoice::STATUS_PARTIALLY_PAID])
+                ->whereColumn('paid_minor', '<', 'total_minor')
+                ->orderBy('due_at')
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get(['id', 'number', 'currency', 'period_start', 'due_at', 'public_token']);
+        }
+
         $data = [
             'loginTitle' => $central ? 'Sign in to Core administration' : 'Sign in to your workspace',
             'loginDescription' => $central ? 'Manage tenants, plans, subscriptions, invoices and payments.' : 'Manage your team, permissions, billing and workspace settings.',
             'tenantLogin' => ! $central,
             'accountType' => $accountType,
             'accountTypes' => $accountTypes,
+            'dueInvoices' => $dueInvoices,
         ];
+        
 
         return view('core::auth.login', $data);
     }

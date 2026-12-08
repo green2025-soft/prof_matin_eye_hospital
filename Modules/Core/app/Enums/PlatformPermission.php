@@ -19,8 +19,8 @@ enum PlatformPermission: string
     case ViewInvoices = 'invoices.view';
     case CreateInvoices = 'invoices.create';
     case UpdateInvoices = 'invoices.update';
+    case DeleteInvoices = 'invoices.delete';
     case IssueInvoices = 'invoices.issue';
-    case VoidInvoices = 'invoices.void';
     case ViewPayments = 'payments.view';
     case CreatePayments = 'payments.create';
     case ViewSmsAccounts = 'sms-accounts.view';

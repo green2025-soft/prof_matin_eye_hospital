@@ -113,6 +113,7 @@ class Setting extends BaseModel
             $stored = $storedValues[$field] ?? null;
 
             if ((is_bool($default) && is_bool($stored)) || (is_string($default) && is_string($stored))
+                || (is_int($default) && is_int($stored))
                 || (is_array($default) && is_array($stored))) {
                 $values[$field] = $stored;
             }

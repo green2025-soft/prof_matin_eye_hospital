@@ -3,13 +3,13 @@
 @section('title', $pageTitle)
 
 @section('content')
-    @include('core::partials.heading', ['title' => $pageTitle, 'description' => 'Manage role names. Assign their access separately in Permissions.', 'create' => ['model' => resourceModel('core.roles.create'), 'url' => route('core.roles.create'), 'label' => 'New role']])
+    @include('core::partials.heading', ['title' => $pageTitle,  'create' => ['model' => resourceModel('core.roles.create'), 'url' => route('core.roles.create'), 'label' => 'New Role']])
     <section class="app-card overflow-hidden">
-        <div class="app-card-heading d-flex align-items-center gap-2 px-3 px-md-4 py-3 border-bottom"><i class="fa-solid fa-shield-halved text-body-secondary" aria-hidden="true"></i><h2 class="h6 mb-0">Role directory</h2></div>
+        {{-- <div class="app-card-heading d-flex align-items-center gap-2 px-3 px-md-4 py-3 border-bottom"><i class="fa-solid fa-shield-halved text-body-secondary" aria-hidden="true"></i><h2 class="h6 mb-0">Role directory</h2></div> --}}
         <form class="px-3 px-md-4 py-3 border-bottom" action="{{ route('core.roles.index') }}" method="GET" aria-label="Filter roles">
             <div class="row g-2 align-items-end">
                 <div class="col-md-8 col-xl-7">
-                    <label class="form-label small" for="search">Search roles</label>
+                    <label class="form-label small" for="search">Search Role</label>
                     <div class="app-input-wrap app-search-field">
                         <i class="fa-solid fa-magnifying-glass app-search-icon" aria-hidden="true"></i>
                         <input class="{{ inputClass('search') }}" id="search" name="search" type="search" value="{{ getValue('search', null, $filters['search'] ?? '') }}" placeholder="Role name starts with…" maxlength="80" {{ inputAttrs('search') }}>

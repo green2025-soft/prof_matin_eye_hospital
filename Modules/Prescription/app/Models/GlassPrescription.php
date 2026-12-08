@@ -79,7 +79,7 @@ class GlassPrescription extends BaseModel
     {
         return [
             'bifocal'           => 'Bifocal',
-            'varifocal'         => 'Varifocal',
+            'unifocal'          => 'Unifocal',
             'constant_use'      => 'Constant Use',
             'reading'           => 'Reading',
             'progressive_lens'  => 'Progressive Lens',
@@ -90,7 +90,7 @@ class GlassPrescription extends BaseModel
             'constant'          => 'Constant',
             'distance'          => 'Distance',
             'near_use'          => 'Near Use',
-            'unifocal'          => 'Unifocal'
+            'varifocal'         => 'Varifocal'
         ];
     }
 }

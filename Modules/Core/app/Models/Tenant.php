@@ -68,6 +68,11 @@ class Tenant extends BaseTenant
         return $this->hasOne(SmsAccount::class);
     }
 
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class);
+    }
+
     protected function casts(): array
     {
         return ['has_branches' => 'boolean', 'database_username' => 'encrypted', 'database_password' => 'encrypted'];

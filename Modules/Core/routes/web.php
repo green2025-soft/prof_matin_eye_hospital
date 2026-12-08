@@ -10,6 +10,7 @@ use Modules\Core\Http\Controllers\PaymentController;
 use Modules\Core\Http\Controllers\PermissionController;
 use Modules\Core\Http\Controllers\PlanController;
 use Modules\Core\Http\Controllers\PlanPermissionController;
+use Modules\Core\Http\Controllers\PublicInvoiceController;
 use Modules\Core\Http\Controllers\RoleController;
 use Modules\Core\Http\Controllers\SettingController;
 use Modules\Core\Http\Controllers\SmsAccountController;
@@ -35,10 +36,14 @@ Route::middleware(['web', 'auth', 'core.permission'])->prefix('core')->name('cor
         Route::resource('subscriptions', SubscriptionController::class)->except(['show', 'destroy']);
         Route::controller(InvoiceController::class)->prefix('invoices')->name('invoices.')->group(function (): void {
             Route::post('generate', 'generate')->name('generate');
+            Route::get('tenant-options', 'tenantOptions')->name('tenant-options');
+            Route::get('workspace-options', 'workspaceOptions')->name('workspace-options');
+            Route::patch('{invoice}/due-date', 'updateDueDate')->name('due-date');
             Route::post('{invoice}/issue', 'issue')->name('issue');
-            Route::post('{invoice}/void', 'void')->name('void');
         });
-        Route::resource('invoices', InvoiceController::class)->except('destroy');
+        Route::resource('invoices', InvoiceController::class)->except('show');
+        Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
+        Route::get('payments/invoice-options', [PaymentController::class, 'invoiceOptions'])->name('payments.invoice-options');
         Route::resource('payments', PaymentController::class)->only(['index', 'create', 'store', 'show']);
         Route::resource('settings', SettingController::class)->only(['index', 'edit', 'update']);
         Route::resource('sms-accounts', SmsAccountController::class)->parameters(['sms-accounts' => 'sms_account'])->only(['index', 'create', 'store', 'edit', 'update']);
@@ -49,6 +54,7 @@ Route::middleware(['web', 'auth', 'core.permission'])->prefix('core')->name('cor
         Route::controller(CheckoutController::class)->prefix('checkouts/{checkout}')->name('checkouts.')->group(function (): void {
             Route::post('approve', 'approve')->name('approve');
             Route::post('reject', 'reject')->name('reject');
+            Route::get('proof', 'proof')->name('proof');
         });
     });
 
@@ -63,3 +69,13 @@ Route::middleware(['web', 'throttle:gateway-callback'])->prefix('core/payments')
         Route::match(['get', 'post'], 'callback/{gateway}/{token}', 'callback')->name('callback');
         Route::post('notify/{gateway}/{token}', 'notify')->name('notify');
     });
+
+Route::middleware('web')->group(function (): void {
+    Route::get('/invoice/view/{token}', [PublicInvoiceController::class, 'show'])->where('token', '[a-f0-9]{64}')->name('core.public-invoices.show');
+    Route::post('/invoice/view/{token}/checkout', [PublicInvoiceController::class, 'checkout'])->where('token', '[a-f0-9]{64}') ->middleware('throttle:10,1')->name('core.public-invoices.checkout');
+    Route::post('/invoice/view/{token}/checkout/{checkout}/status', [PublicInvoiceController::class, 'reconcile'])
+        ->where('token', '[a-f0-9]{64}')
+        ->whereNumber('checkout')
+        ->middleware('throttle:10,1')
+        ->name('core.public-invoices.checkout-status');
+});

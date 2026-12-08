@@ -5,6 +5,7 @@ namespace Modules\Core\Services;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Core\Contracts\PaymentGateway;
@@ -25,27 +26,53 @@ class CheckoutService
     public function options(Account $actor, Invoice $invoice): array
     {
         $canPay = $this->policy->pay($actor, $invoice);
+        $checkoutAction = $canPay
+            ? route('tenantcore.billing.checkouts.store', ['invoice' => $invoice->getKey()])
+            : '';
+
+        return $this->optionsForInvoice($invoice, $canPay, $checkoutAction);
+    }
+
+    public function publicOptions(Invoice $invoice, string $token): array
+    {
+        $canPay = $invoice->isPayable() && $invoice->outstandingMinor() > 0;
+        $checkoutAction = $canPay
+            ? route('core.public-invoices.checkout', ['token' => $token])
+            : '';
+
+        return $this->optionsForInvoice($invoice, $canPay, $checkoutAction);
+    }
+
+    private function optionsForInvoice(Invoice $invoice, bool $canPay, string $checkoutAction): array
+    {
         $available = $invoice->currency === 'BDT' ? Payment::PROVIDERS : ['manual'];
         $providers = [];
         $manualInstructions = '';
+        $manualMethods = [];
+        $preferredProvider = Setting::values('billing', 'central')['default_payment_method'] ?? 'manual';
 
         if ($canPay) {
             $settings = Setting::on('central')
                 ->whereIn('group', $available)
                 ->where('data->enabled', true)
+                ->orderBy('id')
                 ->get(['group', 'data']);
 
             foreach ($settings as $setting) {
                 $values = $setting->publicValues();
-                $charge = Money::minor($values['extra_charge']);
+                $charge = Money::percentageOf($invoice->outstandingMinor(), $values['extra_charge']);
                 $providers[$setting->group] = [
-                    'label' => config('settings.groups.'.$setting->group.'.label'),
+                    'label' => filled($values['display_name'] ?? '')
+                        ? trim($values['display_name'])
+                        : config('settings.groups.'.$setting->group.'.label'),
+                    'extraChargePercent' => $values['extra_charge'],
                     'extraCharge' => Money::decimal($charge),
                     'total' => Money::decimal($invoice->outstandingMinor() + $charge),
                 ];
 
                 if ($setting->group === 'manual') {
                     $manualInstructions = $values['instructions'];
+                    $manualMethods = $values['methods'];
                 }
             }
         }
@@ -56,20 +83,26 @@ class CheckoutService
         return [
             'canPay' => $canPay,
             'providers' => $providers,
-            'defaultProvider' => isset($providers['manual']) ? 'manual' : array_key_first($providers),
+            'defaultProvider' => isset($providers[$preferredProvider])
+                ? $preferredProvider
+                : (isset($providers['manual']) ? 'manual' : array_key_first($providers)),
             'manualInstructions' => $manualInstructions,
+            'manualMethods' => $manualMethods,
             'activeAttempt' => $active === null ? null : [
+                'id' => $active->getKey(),
+                'canCheck' => $active->status === CheckoutAttempt::STATUS_READY
+                    && $active->provider !== 'manual',
                 'reference' => $active->submitted_reference,
                 'url' => $active->status === CheckoutAttempt::STATUS_READY ? $active->redirect_url : null,
                 'extraCharge' => Money::decimal($active->extra_charge_minor),
                 'total' => Money::decimal($active->amount_minor),
                 'message' => match ($active->status) {
                     CheckoutAttempt::STATUS_REVIEW => 'Your manual payment is awaiting platform approval.',
-                    CheckoutAttempt::STATUS_READY => 'A checkout is already open. Resume it to complete your payment.',
+                    CheckoutAttempt::STATUS_READY => 'Gateway payment is awaiting confirmation. The invoice and workspace access are unchanged while we verify the result.',
                     default => 'Your payment request is being prepared. Please check again shortly.',
                 },
             ],
-            'checkoutAction' => $canPay ? route('tenantcore.billing.checkouts.store', ['invoice' => $invoice->getKey()]) : null,
+            'checkoutAction' => $canPay ? $checkoutAction : null,
         ];
     }
 
@@ -81,18 +114,44 @@ class CheckoutService
 
         $invoice = Invoice::findOrFail($values['invoice_id']);
         abort_unless($this->policy->pay($actor, $invoice), 403);
+
+        return $this->start($invoice, $values, $actor, null);
+    }
+
+    public function savePublic(Invoice $invoice, array $values, string $token): CheckoutAttempt
+    {
+        return $this->start($invoice, $values, null, $token);
+    }
+
+    private function start(Invoice $invoice, array $values, ?Account $actor, ?string $publicToken): CheckoutAttempt
+    {
         $provider = $values['provider'];
         $settings = Setting::values($provider, 'central');
+        if ($provider === 'bkash') {
+            $settings['api_version'] = 'v2';
+        }
 
         if (! $settings['enabled'] || ($provider !== 'manual' && $invoice->currency !== 'BDT')) {
             throw ValidationException::withMessages(['provider' => 'Select an enabled payment provider for this currency.']);
         }
 
         $this->assertEnvironment($settings);
+        $manualMethod = $provider === 'manual'
+            ? $this->manualMethod($settings, $values['manual_method_id'] ?? null)
+            : null;
+        $paymentAmount = Money::minor($values['amount']);
 
-        $attempt = $invoice->locked(function (Invoice $current) use ($actor, $values, $provider, $settings): CheckoutAttempt {
+        $attempt = $invoice->locked(function (Invoice $current) use ($actor, $publicToken, $values, $provider, $settings, $manualMethod, $paymentAmount): CheckoutAttempt {
             abort_if($current->tenant()->lockForUpdate()->value('status') === Tenant::STATUS_DELETING, 409, 'This tenant is being deleted.');
-            abort_unless($this->policy->pay($actor, $current), 403);
+            $canPay = $actor === null
+                ? $current->public_token === $publicToken && $current->isPayable() && $current->outstandingMinor() > 0
+                : $this->policy->pay($actor, $current);
+            abort_unless($canPay, 403);
+
+            if ($paymentAmount < 1 || $paymentAmount > $current->outstandingMinor()) {
+                throw ValidationException::withMessages(['amount' => 'Enter a payment amount within the remaining invoice balance.']);
+            }
+
             $active = CheckoutAttempt::where('active_invoice_id', $current->getKey())
                 ->lockForUpdate()
                 ->first();
@@ -106,11 +165,23 @@ class CheckoutService
             }
 
             $attempt = new CheckoutAttempt;
-            $extraCharge = Money::minor($settings['extra_charge']);
-            $amount = $current->outstandingMinor() + $extraCharge;
+            $extraCharge = Money::percentageOf($paymentAmount, $settings['extra_charge']);
+            $amount = $paymentAmount + $extraCharge;
 
             if ($amount > Invoice::MAX_MINOR) {
                 throw ValidationException::withMessages(['provider' => 'The total including extra charge exceeds the payment limit.']);
+            }
+
+            $proofPath = null;
+            if (isset($values['proof'])) {
+                $disk = Storage::disk('local');
+                $proofPath = $values['proof']->store('checkout-proofs', 'local');
+
+                if (! is_string($proofPath)) {
+                    throw ValidationException::withMessages(['proof' => 'The payment slip could not be stored. Please try again.']);
+                }
+
+                $current->getConnection()->afterRollBack(fn () => $disk->delete($proofPath));
             }
 
             $attempt->forceFill([
@@ -119,13 +190,15 @@ class CheckoutService
                 'token' => (string) Str::uuid(),
                 'reference' => Str::upper(Str::random(20)),
                 'provider' => $provider,
+                'manual_method_name' => $manualMethod['name'] ?? null,
                 'amount_minor' => $amount,
                 'extra_charge_minor' => $extraCharge,
                 'currency' => $current->currency,
                 'status' => $provider === 'manual' ? CheckoutAttempt::STATUS_REVIEW : CheckoutAttempt::STATUS_CREATING,
-                'submitted_reference' => $provider === 'manual' ? $values['submitted_reference'] : null,
+                'submitted_reference' => $provider === 'manual' ? ($values['submitted_reference'] ?? null) : null,
                 'notes' => $values['notes'] ?? null,
                 'credential_snapshot' => $provider === 'manual' ? null : $settings,
+                'proof_path' => $proofPath,
                 'return_url' => $values['return_url'],
                 'expires_at' => now()->addDay(),
             ]);
@@ -138,10 +211,10 @@ class CheckoutService
             return $attempt;
         }
 
-        $settings['notify_url'] = $this->callbackUrl($attempt, 'gateway.notify');
-
         try {
-            $checkout = $this->gateway($provider)->start($attempt->load('invoice'), $settings, $this->callbackUrl($attempt));
+            $settings['notify_url'] = $this->callbackUrl($attempt, 'gateway.notify');
+            $callbackUrl = $this->callbackUrl($attempt);
+            $checkout = $this->gateway($provider)->start($attempt->load('invoice'), $settings, $callbackUrl);
         } catch (ValidationException $exception) {
             $current = $this->finishStart($attempt, [
                 'status' => CheckoutAttempt::STATUS_FAILED,
@@ -202,6 +275,8 @@ class CheckoutService
                     'provider_reference' => $result->reference,
                     'amount_minor' => $current->amount_minor - $current->extra_charge_minor,
                     'extra_charge_minor' => $current->extra_charge_minor,
+                    'method' => $current->manual_method_name
+                        ?: $this->methodName($current->provider, $current->credential_snapshot ?? []),
                     'checkout_id' => $current->getKey(),
                 ]);
                 $current->payment_id = $payment->getKey();
@@ -241,6 +316,8 @@ class CheckoutService
                     'provider_reference' => $current->submitted_reference,
                     'amount_minor' => $current->amount_minor - $current->extra_charge_minor,
                     'extra_charge_minor' => $current->extra_charge_minor,
+                    'method' => $current->manual_method_name
+                        ?: $this->methodName($current->provider, $current->credential_snapshot ?? []),
                     'notes' => $current->notes,
                     'checkout_id' => $current->getKey(),
                 ], $freshActor);
@@ -340,7 +417,45 @@ class CheckoutService
             $base = $request->getScheme().'://'.config('multitenancy.central_domains.0').$port;
         }
 
+        $parts = parse_url($base);
+        $host = strtolower(is_array($parts) ? ($parts['host'] ?? '') : '');
+        $isLocalHost = $host === 'localhost'
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.local')
+            || str_ends_with($host, '.test');
+        $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
+        $isPublicIp = $isIp && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+
+        if (! is_array($parts) || ($parts['scheme'] ?? null) !== 'https' || $host === '' || $isLocalHost || ($isIp && ! $isPublicIp)
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            throw ValidationException::withMessages(['provider' => 'Set PAYMENT_CALLBACK_BASE_URL to the public HTTPS address of the central application before enabling online payments.']);
+        }
+
         return rtrim($base, '/').$path;
+    }
+
+    private function methodName(string $provider, array $settings): string
+    {
+        $displayName = trim((string) ($settings['display_name'] ?? ''));
+
+        return $displayName !== '' ? $displayName : config('settings.groups.'.$provider.'.label');
+    }
+
+    private function manualMethod(array $settings, mixed $methodId): ?array
+    {
+        $methods = $settings['methods'] ?? [];
+
+        if ($methods === [] && blank($methodId)) {
+            return null;
+        }
+
+        foreach ($methods as $method) {
+            if (($method['id'] ?? null) === $methodId) {
+                return $method;
+            }
+        }
+
+        throw ValidationException::withMessages(['manual_method_id' => 'Select an available manual payment method.']);
     }
 
     private function assertEnvironment(#[SensitiveParameter] array $settings): void

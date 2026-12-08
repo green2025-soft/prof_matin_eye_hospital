@@ -4,7 +4,7 @@
     </h2>
     <form action="{{ $pickerAction }}" method="GET" data-permission-picker>
         <div class="row g-3 align-items-end">
-            <div class="col-lg-5">
+            <div class="col-lg-5 d-none">
                 <label class="form-label" for="{{ $recordField }}-search">Find a {{ $recordLabel }}</label>
                 <div class="input-group">
                     <input class="{{ inputClass($searchField) }}" id="{{ $recordField }}-search" name="{{ $searchField }}"
@@ -24,7 +24,7 @@
                 <select class="{{ inputClass($recordField, 'form-select') }}" id="permission-{{ $recordField }}"
                     name="{{ $recordField }}" data-permission-record-select
                     {{ inputAttrs($recordField, 'permission-'.$recordField) }}>
-                    <option value="">Select a {{ $recordLabel }}</option>
+                    <option value="">Select a {{ $recordField }}</option>
                     @foreach ($records as $record)
                         <option value="{{ $record->id }}" {{ getSelected($record->id, $recordField, null, $selectedRecord?->id) }}>{{ $record->name }}</option>
                     @endforeach

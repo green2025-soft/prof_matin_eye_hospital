@@ -4,6 +4,7 @@ namespace Modules\Core\Http\Requests;
 
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 use Modules\Core\Helpers\Money;
 use Nwidart\Modules\Facades\Module;
 
@@ -35,15 +36,37 @@ class SettingRequest extends BaseRequest
         if (in_array($group, config('settings.payment_groups'), true)) {
             $values['data']['enabled'] = $this->boolean('data.enabled');
             $values['data']['extra_charge'] = Money::decimal(Money::minor($values['data']['extra_charge']));
+            $values['data']['display_name'] = trim($values['data']['display_name'] ?? '');
 
             if ($group === 'manual') {
                 $values['data']['instructions'] = $values['data']['instructions'] ?? '';
+                if (array_key_exists('methods_present', $values['data'])) {
+                    $values['data']['methods'] ??= [];
+                    unset($values['data']['methods_present']);
+                }
+
+                if (isset($values['data']['methods'])) {
+                    $values['data']['methods'] = array_values(array_map(function (array $method): array {
+                        $method['name'] = trim((string) $method['name']);
+                        $details = $method['details'] ?? [];
+                        $method['details'] = array_values(array_filter(array_map(
+                            fn (array $detail): array => [
+                                'label' => trim((string) ($detail['label'] ?? '')),
+                                'value' => trim((string) ($detail['value'] ?? '')),
+                            ],
+                            $details,
+                        ), fn (array $detail): bool => $detail['label'] !== '' && $detail['value'] !== ''));
+
+                        return $method;
+                    }, $values['data']['methods']));
+                }
             } else {
                 $values['data']['sandbox'] = $this->boolean('data.sandbox');
             }
         } elseif ($group === 'billing') {
             $values['data']['currency'] = strtoupper($values['data']['currency']);
             $values['data']['invoice_prefix'] = strtoupper($values['data']['invoice_prefix']);
+            $values['data']['invoice_generation_days_before'] = (int) $values['data']['invoice_generation_days_before'];
         } elseif ($group === 'company' && array_key_exists('email', $values['data'])) {
             $values['data']['email'] = normalizeEmail($values['data']['email']) ?? '';
         } elseif (in_array($group, ['email', 'sms'], true)) {
@@ -57,6 +80,45 @@ class SettingRequest extends BaseRequest
         }
 
         return $values;
+    }
+
+    public function after(): array
+    {
+        if ($this->record()->group !== 'manual') {
+            return [];
+        }
+
+        return [
+            function (Validator $validator): void {
+                $methods = $this->input('data.methods', []);
+                if (! is_array($methods)) {
+                    return;
+                }
+
+                foreach ($methods as $methodIndex => $method) {
+                    $details = is_array($method) ? ($method['details'] ?? []) : [];
+                    if (! is_array($details)) {
+                        continue;
+                    }
+
+                    foreach ($details as $detailIndex => $detail) {
+                        if (! is_array($detail)) {
+                            continue;
+                        }
+
+                        $hasLabel = filled($detail['label'] ?? null);
+                        $hasValue = filled($detail['value'] ?? null);
+
+                        if ($hasLabel !== $hasValue) {
+                            $validator->errors()->add(
+                                'data.methods.'.$methodIndex.'.details.'.$detailIndex.'.value',
+                                'Provide both a detail label and value, or leave both blank.',
+                            );
+                        }
+                    }
+                }
+            },
+        ];
     }
 
     public function rules(): array

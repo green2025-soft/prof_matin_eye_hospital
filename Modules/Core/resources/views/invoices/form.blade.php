@@ -8,7 +8,7 @@
 
     @include('core::partials.heading', [
         'title' => $pageTitle,
-        'description' => 'Choose Draft to keep editing or Issued to finalize this invoice. Issued invoices cannot be edited.',
+        'description' => '',
     ])
 
     <form class="app-card p-3 p-md-4" action="{{ $formAction }}" method="POST" data-invoice-editor>
@@ -18,23 +18,33 @@
         @endif
 
         <section class="app-form-section" aria-labelledby="invoice-details-heading">
-            <h2 class="app-form-section-title" id="invoice-details-heading">Invoice details</h2>
+
             <div class="row g-3">
                 <div class="col-md-6 col-xl-5">
                     <label class="form-label" for="tenant-id">Workspace</label>
                     @if ($invoice->exists)
                         <input class="form-control" id="tenant-id" type="text" value="{{ $invoice->tenant->name }}" readonly>
                     @else
-                        <input class="{{ inputClass('tenant_id') }}" id="tenant-id" name="tenant_id" type="text"
-                            inputmode="numeric" list="invoice-tenants" value="{{ getValue('tenant_id') }}" required
-                            {{ inputAttrs('tenant_id', 'tenant-id', 'tenant-id-help') }}>
-                        <datalist id="invoice-tenants">
-                            @foreach ($tenantSuggestions as $tenant)
-                                <option value="{{ $tenant->id }}">{{ $tenant->name }}</option>
-                            @endforeach
-                        </datalist>
+                        <select class="{{ inputClass('tenant_id', 'form-select') }}" id="tenant-id" name="tenant_id" required
+                            data-ajax-select data-url="{{ route('core.invoices.tenant-options') }}" data-label-field="text"
+                            data-placeholder="Search for a workspace" {{ inputAttrs('tenant_id', 'tenant-id') }}>
+                            <option value="">Select a workspace</option>
+                            @if ($selectedTenant)
+                                @php($subscription = $selectedTenant->subscription)
+                                <option value="{{ $selectedTenant->id }}"
+                                    data-plan-available="{{ $subscription ? '1' : '0' }}"
+                                    data-plan-name="{{ $subscription?->plan?->name ?? '' }}"
+                                    data-plan-description="{{ $subscription?->plan ? 'Plan: '.$subscription->plan->name.' — '.$subscription->billing_interval.' subscription' : '' }}"
+                                    data-plan-price="{{ $subscription ? moneyDecimal($subscription->price_minor) : '' }}"
+                                    data-plan-currency="{{ $subscription?->currency ?? '' }}"
+                                    data-plan-interval="{{ $subscription?->billing_interval ?? '' }}"
+                                    selected>
+                                    {{ $selectedTenant->name }}{{ $subscription?->plan?->name ? ' — '.$subscription->plan->name : '' }}
+                                </option>
+                            @endif
+                        </select>
                         <div class="form-text" id="tenant-id-help">
-                            Choose a suggestion or enter a workspace ID from tenant management.
+                            The current plan price is added as the first line. Add any additional billable items below.
                         </div>
                         @error('tenant_id')
                             <div class="invalid-feedback d-block" id="tenant-id-error">{{ $message }}</div>
@@ -43,10 +53,11 @@
                 </div>
                 <div class="col-md-3 col-xl-2">
                     <label class="form-label" for="invoice-currency">Currency</label>
-                    <input class="form-control" id="invoice-currency" type="text" value="{{ $currency }}" readonly>
+                    <input class="form-control" id="invoice-currency" type="text" value="{{ $currency }}"
+                        data-default-currency="{{ $defaultCurrency }}" readonly>
                 </div>
                 <div class="col-md-3 col-xl-3">
-                    <label class="form-label" for="due-at">Due date</label>
+                    <label class="form-label" for="due-at">Due Date</label>
                     <div class="input-group" data-datepicker>
                         <input class="{{ inputClass('due_at') }}" id="due-at" name="due_at" type="text" inputmode="numeric"
                             autocomplete="off" placeholder="YYYY-MM-DD"
@@ -62,12 +73,16 @@
                 </div>
                 <div class="col-md-6 col-xl-2">
                     <label class="form-label" for="invoice-status">Status</label>
-                    <select class="{{ inputClass('status', 'form-select') }}" id="invoice-status" name="status" required {{ inputAttrs('status', 'invoice-status') }}>
-                        <option value="draft" {{ getSelected('draft', 'status', $invoice, 'draft') }}>Draft</option>
-                        @can('issue', $invoice)
-                            <option value="issued" {{ getSelected('issued', 'status', $invoice, 'draft') }}>Issued</option>
-                        @endcan
-                    </select>
+                    @if ($invoice->issued_at)
+                        <input class="form-control" id="invoice-status" type="text" value="Unpaid" readonly>
+                    @else
+                        <select class="{{ inputClass('status', 'form-select') }}" id="invoice-status" name="status" required {{ inputAttrs('status', 'invoice-status') }}>
+                            <option value="draft" {{ getSelected('draft', 'status', $invoice, 'draft') }}>Draft</option>
+                            @can('issue', $invoice)
+                                <option value="issued" {{ getSelected('issued', 'status', $invoice, 'draft') }}>Issue now</option>
+                            @endcan
+                        </select>
+                    @endif
                     @error('status')
                         <div class="invalid-feedback d-block" id="invoice-status-error">{{ $message }}</div>
                     @enderror
@@ -76,7 +91,7 @@
         </section>
 
         <section class="app-form-section" aria-labelledby="invoice-items-heading">
-            <h2 class="app-form-section-title" id="invoice-items-heading">Line items</h2>
+            <h2 class="app-form-section-title" id="invoice-items-heading">Line Item</h2>
             <p class="app-form-section-note">
                 Amounts are in {{ $currency }}. Quantities are whole numbers; totals are calculated when you save.
             </p>
@@ -86,7 +101,7 @@
                         <tr>
                             <th scope="col">Description</th>
                             <th scope="col">Quantity</th>
-                            <th scope="col">Unit amount</th>
+                            <th scope="col">Unit Amount</th>
                             <th scope="col"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
@@ -104,7 +119,7 @@
             @enderror
             <button class="btn btn-outline-secondary btn-sm" type="button" data-invoice-add>
                 <i class="fa-solid fa-plus me-2" aria-hidden="true"></i>
-                Add item
+                Add Item
             </button>
             <template data-invoice-template>
                 @include('core::invoices.item-row', ['index' => '__INDEX__', 'item' => []])

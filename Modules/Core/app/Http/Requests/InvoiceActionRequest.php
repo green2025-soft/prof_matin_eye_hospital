@@ -12,13 +12,13 @@ class InvoiceActionRequest extends BaseRequest
     public function authorize(): bool
     {
         $invoice = $this->record();
-        $ability = $this->routeIs('core.invoices.issue') ? 'issue' : ($this->routeIs('core.invoices.void') ? 'void' : null);
 
-        return $invoice instanceof Invoice && $ability !== null && Gate::allows($ability, $invoice);
+        return $invoice instanceof Invoice && $this->routeIs('core.invoices.issue')
+            && Gate::allows('issue', $invoice);
     }
 
     public function rules(): array
     {
-        return ['reason' => [$this->routeIs('core.invoices.void') ? 'required' : 'prohibited', 'string', 'max:1000']];
+        return ['reason' => ['prohibited']];
     }
 }

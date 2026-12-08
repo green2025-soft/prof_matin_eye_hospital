@@ -1,5 +1,5 @@
 @if ($manualSubmissions->isNotEmpty())
-    <section class="app-card mt-4 overflow-hidden" aria-labelledby="manual-payments-heading">
+    <section class="app-card mt-2 overflow-hidden" aria-labelledby="manual-payments-heading">
         <div class="app-card-heading p-3 border-bottom">
             <h2 class="h6 mb-1" id="manual-payments-heading">
                 {{ $isPlatform ? 'Manual payments awaiting review' : 'Recent manual payment submissions' }}
@@ -12,7 +12,7 @@
                     <tr>
                         <th scope="col">Invoice</th>
                         <th scope="col">Submitted</th>
-                        <th scope="col">Reference</th>
+                        <th scope="col">Method / reference</th>
                         <th scope="col">Status</th>
                         <th class="text-end" scope="col">Submitted total</th>
                         @if ($canReviewPayments)
@@ -32,6 +32,9 @@
                             </th>
                             <td class="text-nowrap">{{ $submission->created_at->format('d M Y H:i') }}</td>
                             <td class="text-break">
+                                @if ($submission->manual_method_name)
+                                    <div>{{ $submission->manual_method_name }}</div>
+                                @endif
                                 {{ $submission->submitted_reference ?? '-' }}
                                 @if ($submission->notes)
                                     <div class="small text-body-secondary">{{ $submission->notes }}</div>
@@ -48,6 +51,10 @@
                             @if ($canReviewPayments)
                                 <td class="text-end">
                                     <div class="d-flex justify-content-end gap-2">
+                                        @if ($submission->proof_path)
+                                            <a class="btn btn-outline-secondary btn-sm"
+                                                href="{{ route('core.checkouts.proof', $submission) }}">View slip</a>
+                                        @endif
                                         <form action="{{ route('core.checkouts.approve', $submission->id) }}" method="POST"
                                             data-confirm="Approve this payment after verifying the received funds?">
                                             @csrf

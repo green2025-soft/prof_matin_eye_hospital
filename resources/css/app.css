@@ -1617,6 +1617,10 @@
     font-size: 0.75rem;
 }
 
+.app-invoice-payment-action {
+    padding: 0;
+}
+
 .app-tags {
     display: flex;
     flex-wrap: wrap;
@@ -1633,7 +1637,7 @@
     background: var(--app-surface-muted);
     border: 1px solid var(--app-border);
     border-radius: 4px;
-    font-size: 0.6875rem;
+    font-size: 16px;
     font-weight: 500;
     line-height: 1.3;
 }
@@ -1729,6 +1733,16 @@
     gap: 1.25rem;
     max-width: 440px;
     min-width: 0;
+}
+
+.app-auth-layout:has(.app-public-invoice) {
+    max-width: 72rem;
+}
+
+.app-auth-layout:has(.app-public-invoice) .app-auth-form {
+    padding: 0;
+    border: none;
+    box-shadow: none;
 }
 
 .app-auth-brand {
@@ -1848,6 +1862,47 @@
     color: var(--app-muted);
     font-size: 0.75rem;
     line-height: 1.5;
+}
+
+.app-public-invoice-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+}
+
+.app-public-invoice-table col:nth-child(1) {
+    width: 44%;
+}
+
+.app-public-invoice-table col:nth-child(2) {
+    width: 12%;
+}
+
+.app-public-invoice-table col:nth-child(3) {
+    width: 20%;
+}
+
+.app-public-invoice-table col:nth-child(4) {
+    width: 24%;
+}
+
+.app-public-invoice-table th,
+.app-public-invoice-table td {
+    padding: 0.5rem;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.app-public-invoice-table .text-nowrap {
+    white-space: normal !important;
+}
+
+@media (max-width: 575.98px) {
+    .app-public-invoice-table th,
+    .app-public-invoice-table td {
+        padding: 0.25rem;
+        font-size: 0.75rem;
+    }
 }
 
 @media (min-width: 992px) {
@@ -2593,7 +2648,7 @@
 @media print {
     @page {
         size: auto;
-        margin: 0.5in;
+        margin: 1in 0.5in;
     }
 
     .app-sidebar,
@@ -5687,4 +5742,9 @@ footer a{
 
 .app-sale-invoice{
     border: none !important;
+}
+
+.invoice-status{
+    background-color: var(--app-danger);
+    color: #fff;
 }

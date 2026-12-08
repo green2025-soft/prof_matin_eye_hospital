@@ -42,7 +42,6 @@ abstract class PlatformPolicy
 
     protected function allowed(Account $actor, string $action): bool
     {
-        return $actor instanceof Admin && $actor->matchesApplication()
-            && (request()->attributes->get('navigation_permissions', [])[$this->permission.'.'.$action] ?? false);
+        return $actor instanceof Admin && $actor->matchesApplication() && (request()->attributes->get('navigation_permissions', [])[$this->permission.'.'.$action] ?? false);
     }
 }

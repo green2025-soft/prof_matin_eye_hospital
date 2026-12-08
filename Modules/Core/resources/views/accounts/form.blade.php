@@ -15,15 +15,15 @@
             @method($formMethod)
         @endif
         <section class="app-form-section" aria-labelledby="account-details-heading">
-            <h2 class="app-form-section-title" id="account-details-heading">
+            {{-- <h2 class="app-form-section-title" id="account-details-heading">
                 <span class="app-form-section-icon">
                     <i class="fa-solid fa-user" aria-hidden="true"></i>
                 </span>{{ $isTenantUser ? 'User details' : 'Account details' }}
-            </h2>
-            <p class="app-form-section-note">{{ $isTenantUser ? 'The name and email used to identify this user.' : 'The name and email used to identify this account.' }}</p>
+            </h2> --}}
+            {{-- <p class="app-form-section-note">{{ $isTenantUser ? 'The name and email used to identify this user.' : 'The name and email used to identify this account.' }}</p> --}}
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label" for="name">Full name <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="name">Full Name <span class="text-danger" aria-hidden="true">*</span></label>
                     <div class="app-input-wrap">
                         <input class="{{ inputClass('name') }}" id="name" name="name" type="text" value="{{ getValue('name', $account) }}" maxlength="255" autocomplete="name" required autofocus {{ inputAttrs('name') }}>
                     </div>
@@ -32,7 +32,7 @@
                     @enderror
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="email">Email address <span class="text-danger" aria-hidden="true">*</span></label>
+                    <label class="form-label" for="email">Email Address <span class="text-danger" aria-hidden="true">*</span></label>
                     <div class="app-input-wrap">
                         <input class="{{ inputClass('email') }}" id="email" name="email" type="email" value="{{ getValue('email', $account) }}" maxlength="255" autocomplete="email" required {{ inputAttrs('email') }}>
                     </div>

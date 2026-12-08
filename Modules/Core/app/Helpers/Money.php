@@ -38,19 +38,33 @@ final class Money
         return $sign.substr($digits, 0, -2).'.'.substr($digits, -2);
     }
 
-    public static function words(int|float  $amount ): string
+    public static function percentageOf(int $amountMinor, string $percentage): int
     {
-        if ($amount  < 0) {
+        if ($amountMinor < 0) {
+            throw new InvalidArgumentException('Use a nonnegative amount in minor currency units.');
+        }
+
+        $percentageMinor = self::minor($percentage);
+        if ($percentageMinor > 10000) {
+            throw new InvalidArgumentException('Use a percentage between zero and one hundred.');
+        }
+
+        return intdiv(($amountMinor * $percentageMinor) + 5000, 10000);
+    }
+
+    public static function words(int|float $amount): string
+    {
+        if ($amount < 0) {
             throw new InvalidArgumentException('Use a nonnegative amount in minor currency units.');
         }
 
         $taka = (int) floor($amount);
         $paisa = (int) round(($amount - $taka) * 100);
-        $words = ucfirst(Number::spell($taka, locale: 'en')) . ' taka';
+        $words = ucfirst(Number::spell($taka, locale: 'en')).' taka';
 
         if ($paisa > 0) {
-            $words .= ' and ' . Number::spell($paisa, locale: 'en') . ' paisa';
-    }
+            $words .= ' and '.Number::spell($paisa, locale: 'en').' paisa';
+        }
 
         return $words.' only.';
     }

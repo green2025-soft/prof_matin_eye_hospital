@@ -49,6 +49,17 @@ class GlassPrescriptionController extends BaseController
         return $this->saveData($request);
     }
 
+      protected function redirectAfterWrite(?Model $record = null): RedirectResponse
+    {
+        if ($record !== null && ! request()->isMethod('DELETE') && Gate::allows('view', $record)) {
+            return redirect()->route($this->routePrefix().'.show', [
+                $this->parameter => $record,
+            ] + $this->routeParameters($record));
+        }
+
+        return parent::redirectAfterWrite($record);
+    }
+
     public function show(Request $request, GlassPrescription $glassPrescription): View
     {
         $actor = $request->user('web');

@@ -5,11 +5,14 @@
 @section('content')
     @include('core::partials.heading', [
         'title' => $isTenantUser ? 'Users' : $pageTitle,
-        'description' => $isTenantUser ? 'Manage users and the access they have.' : 'Manage accounts and the access they have.',
-        'create' => ['model' => $accountModel, 'url' => route($routePrefix.'.create'), 'label' => $isTenantUser ? 'New user' : 'New account'],
+
+        'create' => ['model' => $accountModel, 'url' => route($routePrefix.'.create'), 'label' => $isTenantUser ? 'New user' : 'New Super User'],
     ])
     <section class="app-card overflow-hidden">
-        <div class="app-card-heading d-flex align-items-center gap-2 px-3 px-md-4 py-3 border-bottom"><i class="fa-solid fa-users text-body-secondary" aria-hidden="true"></i><h2 class="h6 mb-0">{{ $isTenantUser ? 'User directory' : 'Account directory' }}</h2></div>
+        <div class="app-card-heading d-flex align-items-center gap-2 px-3 px-md-4 py-3 border-bottom d-none">
+            <i class="fa-solid fa-users text-body-secondary" aria-hidden="true"></i>
+            <h2 class="h6 mb-0">{{ $isTenantUser ? 'User directory' : 'Account directory' }}</h2>
+        </div>
         <form class="px-3 px-md-4 py-3 border-bottom" action="{{ route($routePrefix.'.index') }}" method="GET" aria-label="{{ $isTenantUser ? 'Filter users' : 'Filter accounts' }}">
             <div class="row g-2 align-items-end">
                 <div class="col-md-8 col-xl-7">
@@ -32,7 +35,7 @@
                     <thead>
                         <tr>
                             <th scope="col">{{ $isTenantUser ? 'User' : 'Account' }}</th>
-                            <th scope="col">Roles</th>
+                            <th scope="col">Role</th>
                             @if ($hasBranches)
                                 <th scope="col">Branch</th>
                             @endif
@@ -40,7 +43,7 @@
                                 <th scope="col">Redirect URL</th>
                             @endif
                             <th scope="col">Created</th>
-                            <th class="text-end" scope="col">Actions</th>
+                            <th class="text-end" scope="col">Action</th>
                         </tr>
                     </thead>
                     <tbody>

@@ -80,6 +80,7 @@ Route::middleware(['web', 'auth', 'tenant', 'tenantcore.permission'])->name('ten
 
         Route::middleware('throttle:checkout')->group(function (): void {
             Route::post('invoices/{invoice}/checkouts', [CheckoutController::class, 'store'])->name('checkouts.store');
+            Route::post('invoices/{invoice}/checkouts/{checkout}/status', [CheckoutController::class, 'reconcile'])->name('checkouts.status');
         });
     });
 });

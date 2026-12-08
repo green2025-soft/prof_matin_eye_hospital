@@ -10,6 +10,7 @@ use Modules\Core\Models\Account;
 use Modules\Core\Models\CheckoutAttempt;
 use Modules\Core\Models\Invoice;
 use Modules\Core\Models\Payment;
+use Modules\Core\Models\Setting;
 use Modules\Core\Models\Subscription;
 
 class PaymentService
@@ -22,6 +23,7 @@ class PaymentService
             return $this->record(Invoice::findOrFail($values['invoice_id']), [
                 'idempotency_key' => $values['idempotency_key'],
                 'amount_minor' => Money::minor($values['amount']),
+                'method' => $this->manualMethodName(),
             ], $actor);
         });
     }
@@ -29,7 +31,12 @@ class PaymentService
     /** Receives validated manual input or a verified checkout settlement. */
     public function record(Invoice $invoice, array $values, ?Account $actor = null): Payment
     {
-        $values += ['provider' => 'manual', 'provider_reference' => null, 'extra_charge_minor' => 0];
+        $values += [
+            'provider' => 'manual',
+            'provider_reference' => null,
+            'extra_charge_minor' => 0,
+            'method' => $this->manualMethodName(),
+        ];
 
         return $invoice->locked(function (Invoice $invoice, ?Subscription $subscription) use ($values, $actor): Payment {
             $existing = Payment::where('provider', $values['provider'])->where(function ($query) use ($values): void {
@@ -55,10 +62,11 @@ class PaymentService
             if ($checkoutId !== null && $checkoutId !== ($values['checkout_id'] ?? null)) {
                 throw ValidationException::withMessages(['invoice_id' => 'Complete or review the pending checkout first.']);
             }
-            // dd(! $invoice->isPayable());
-            // if (! $invoice->isPayable() || $values['amount_minor'] > $invoice->outstandingMinor()) {
-            //     throw ValidationException::withMessages(['amount' => 'Select an unpaid invoice and enter an amount within its remaining balance.']);
-            // }
+
+            if (! $invoice->isPayable() || $values['amount_minor'] < 1
+                || $values['amount_minor'] > $invoice->outstandingMinor()) {
+                throw ValidationException::withMessages(['amount' => 'Select an unpaid invoice and enter an amount within its remaining balance.']);
+            }
 
             $payment = (new Payment)->forceFill([
                 'invoice_id' => $invoice->getKey(),
@@ -69,7 +77,7 @@ class PaymentService
                 'amount_minor' => $values['amount_minor'],
                 'extra_charge_minor' => $values['extra_charge_minor'],
                 'currency' => $invoice->currency,
-                'method' => $values['provider'],
+                'method' => $values['method'],
                 'notes' => $values['notes'] ?? null,
                 'recorded_by' => $actor?->getKey(),
                 'paid_at' => now(),
@@ -86,5 +94,12 @@ class PaymentService
 
             return $payment;
         });
+    }
+
+    private function manualMethodName(): string
+    {
+        $displayName = trim((string) (Setting::values('manual', 'central')['display_name'] ?? ''));
+
+        return $displayName !== '' ? $displayName : config('settings.groups.manual.label');
     }
 }
