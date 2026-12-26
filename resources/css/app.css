@@ -1121,8 +1121,9 @@
 
 .form-label {
     margin-bottom: 0.375rem;
-    font-size: 0.75rem;
+    font-size: 0.90rem;
     font-weight: 550;
+    color: #2c1fef;
 }
 
 .form-control,

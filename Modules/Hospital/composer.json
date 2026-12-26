@@ -4,7 +4,8 @@
     "type": "library",
     "autoload": {
         "psr-4": {
-            "Modules\\Hospital\\": "app/"
+            "Modules\\Hospital\\": "app/",
+            "Modules\\Hospital\\Database\\Seeders\\": "database/seeders/"
         }
     }
 }

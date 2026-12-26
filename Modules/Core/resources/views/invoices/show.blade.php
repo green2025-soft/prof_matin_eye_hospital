@@ -175,25 +175,22 @@
             <h2 class="h5" id="payment-title">Pay This Invoice</h2>
             <p class="text-secondary small">Amount Due: <strong>{{ $invoice->currency }} {{ $balance }}</strong></p>
 
-            @if ($checkout['activeAttempt'] && $checkout['activeAttempt']['provider'] === 'manual')
+            @if ($checkout['activeAttempt'])
                 <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
                 <p class="small">Extra Charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }} · Total Payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
                 @if ($checkout['activeAttempt']['reference'])
                     <p class="small mb-0">Reference: {{ $checkout['activeAttempt']['reference'] }}</p>
                 @endif
-            @else
-                @if ($checkout['activeAttempt'])
-                    <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
-                    <p class="small">Extra Charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }} · Total Payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
-                    @if ($checkout['activeAttempt']['canCheck'])
-                        <p class="form-text mb-0">You can start another gateway payment now. Successful gateway payments are recorded automatically.</p>
-                        <form class="d-none" action="{{ route('tenantcore.billing.checkouts.status', [$invoice, $checkout['activeAttempt']['id']]) }}"
-                            method="POST" data-checkout-auto-status data-attempt-id="{{ $checkout['activeAttempt']['id'] }}" aria-hidden="true">
-                            @csrf
-                        </form>
-                    @endif
+                @if ($checkout['activeAttempt']['canCheck'])
+                    <form class="mb-3"
+                        action="{{ route('tenantcore.billing.checkouts.status', [$invoice, $checkout['activeAttempt']['id']]) }}"
+                        method="POST">
+                        @csrf
+                        <button class="btn btn-outline-primary" type="submit">Check payment status</button>
+                    </form>
                 @endif
-                @if ($checkout['providers'] !== [])
+            @endif
+            @if ($checkout['availableBalance'] !== '0.00' && $checkout['providers'] !== [])
                 <form action="{{ $checkout['checkoutAction'] }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     <div class="row g-3">
@@ -215,8 +212,8 @@
                         <div class="col-md-5">
                             <label class="form-label" for="payment-amount">Amount to Pay</label>
                             <input class="{{ inputClass('amount') }}" id="payment-amount" name="amount" type="text"
-                                inputmode="decimal" value="{{ getValue('amount', null, $balance) }}" min="0.01"
-                                max="{{ $balance }}" required data-payment-amount data-payment-balance="{{ $balance }}"
+                                inputmode="decimal" value="{{ getValue('amount', null, $checkout['availableBalance']) }}" min="0.01"
+                                max="{{ $checkout['availableBalance'] }}" required data-payment-amount data-payment-balance="{{ $checkout['availableBalance'] }}"
                                 {{ inputAttrs('amount', 'payment-amount') }}>
                             @error('amount')
                                 <div class="invalid-feedback d-block" id="amount-error">{{ $message }}</div>
@@ -233,9 +230,10 @@
                         </div>
                     </div>
                 </form>
-                @else
-                    <p class="mb-0 text-secondary">No payment methods are enabled. Contact the platform administrator.</p>
-                @endif
+            @elseif ($checkout['providers'] === [])
+                <p class="mb-0 text-secondary">No payment methods are enabled. Contact the platform administrator.</p>
+            @else
+                <p class="mb-0 text-secondary">The remaining balance is reserved by pending payments.</p>
             @endif
         </section>
     @endif

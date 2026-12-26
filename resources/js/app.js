@@ -1812,36 +1812,6 @@ function initializeInvoicePaymentModal(modal) {
     });
 }
 
-function initializeCheckoutAutoStatus(form) {
-    const key = `public-checkout-status:${form.dataset.attemptId}`;
-    const windowDuration = 60000;
-    const maximumChecks = 4;
-    const now = Date.now();
-    const savedState = window.sessionStorage.getItem(key);
-    let state = savedState ? JSON.parse(savedState) : null;
-
-    if (!state || !Number.isSafeInteger(state.count) || !Number.isSafeInteger(state.startedAt)
-        || now - state.startedAt >= windowDuration) {
-        state = { count: 0, startedAt: now };
-    }
-
-    if (state.count >= maximumChecks) {
-        const delay = Math.max(1000, state.startedAt + windowDuration - now);
-        window.setTimeout(() => {
-            window.sessionStorage.removeItem(key);
-            window.location.reload();
-        }, delay);
-        return;
-    }
-
-    const delay = state.count === 0 ? 1500 : 15000;
-    window.setTimeout(() => {
-        state.count++;
-        window.sessionStorage.setItem(key, JSON.stringify(state));
-        form.submit();
-    }, delay);
-}
-
 // Invoice rows keep stable input indexes while items are added or removed.
 function initializeInvoiceEditor(editor) {
     const $editor = $(editor);
@@ -2284,7 +2254,6 @@ $(() => {
     $('[data-due-collection-form]').each((_, form) => initializeDueCollectionForm(form));
     $('[data-invoice-editor]').each((_, editor) => initializeInvoiceEditor(editor));
     $('[data-invoice-payment-modal]').each((_, modal) => initializeInvoicePaymentModal(modal));
-    $('[data-checkout-auto-status]').each((_, form) => initializeCheckoutAutoStatus(form));
     $('[data-manual-method-editor]').each((_, editor) => initializeManualPaymentEditor(editor));
     $('[data-payment-provider]').each((_, select) => initializePaymentProvider(select));
     $('#deployment-form').each((_, form) => initializeDeploymentForm(form));

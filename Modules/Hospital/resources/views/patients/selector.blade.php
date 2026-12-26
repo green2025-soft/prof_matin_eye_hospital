@@ -1,7 +1,7 @@
 <div>
     <label class="form-label" for="{{ $selectorId }}">Select Patient <span class="text-danger" aria-hidden="true">*</span></label>
-    <div class="row g-2">
-        <div class="col">
+    <div class="row g-0 flex-nowrap">
+        <div class="col" style="min-width: 0">
             <select class="{{ inputClass('patient_id', 'form-select') }}" id="{{ $selectorId }}" name="patient_id" data-patient-select
                 data-ajax-select data-url="{{ route('hospital.patients.options') }}"
                 data-value-field="id" data-label-field="text" data-placeholder="Search patient ID, name, or mobile" required

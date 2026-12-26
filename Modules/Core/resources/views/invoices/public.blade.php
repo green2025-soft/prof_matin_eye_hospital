@@ -90,36 +90,37 @@
                 <div class="alert alert-success" role="status">{{ session('status') }}</div>
             @endif
 
+            @if (session('info'))
+                <div class="alert alert-info" role="status">{{ session('info') }}</div>
+            @endif
+
             @if ($checkout['canPay'])
                 <section class="app-card p-3 p-md-4" aria-labelledby="public-payment-heading">
                     <h2 class="h5" id="public-payment-heading">Pay Invoice</h2>
                     <p class="text-body-secondary">Outstanding Balance: <strong>{{ $invoice->currency }} {{ $balance }}</strong></p>
 
-                    @if ($checkout['activeAttempt'] && $checkout['activeAttempt']['provider'] === 'manual')
+                    @if ($checkout['activeAttempt'])
                         <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
                         <p class="small">Extra charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }}
                             · Total payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
-                    @else
-                        @if ($checkout['activeAttempt'])
-                            <p class="mb-2">{{ $checkout['activeAttempt']['message'] }}</p>
-                            <p class="small">Extra charge: {{ $invoice->currency }} {{ $checkout['activeAttempt']['extraCharge'] }}
-                                · Total payment: <strong>{{ $invoice->currency }} {{ $checkout['activeAttempt']['total'] }}</strong></p>
-                        @endif
-                        @if ($checkout['activeAttempt'] && $checkout['activeAttempt']['canCheck'])
-                            <p class="form-text mb-0">You can start another gateway payment now. Successful gateway payments are recorded automatically.</p>
-                            <form class="d-none" action="{{ route('core.public-invoices.checkout-status', [$token, $checkout['activeAttempt']['id']]) }}"
-                                method="POST" data-checkout-auto-status data-attempt-id="{{ $checkout['activeAttempt']['id'] }}" aria-hidden="true">
+                        @if ($checkout['activeAttempt']['canCheck'])
+                            <form class="mb-3"
+                                action="{{ route('core.public-invoices.checkout-status', [$token, $checkout['activeAttempt']['id']]) }}"
+                                method="POST">
                                 @csrf
+                                <button class="btn btn-outline-primary" type="submit">Check payment status</button>
                             </form>
                         @endif
-                        @if ($checkout['providers'] !== [])
-                            <form action="{{ $checkout['checkoutAction'] }}" method="POST" enctype="multipart/form-data">
+                    @endif
+                    @if ($checkout['availableBalance'] !== '0.00' && $checkout['providers'] !== [])
+                        <form action="{{ $checkout['checkoutAction'] }}" method="POST" enctype="multipart/form-data">
                             @csrf
                             <div class="mb-3">
                                 <label class="form-label" for="public-payment-amount">Amount to Pay</label>
                                 <input class="{{ inputClass('amount') }}" id="public-payment-amount" name="amount" type="text"
-                                    inputmode="decimal" value="{{ getValue('amount', null, $balance) }}" required
-                                    data-payment-amount data-payment-balance="{{ $balance }}" {{ inputAttrs('amount', 'public-payment-amount') }}>
+                                    inputmode="decimal" value="{{ getValue('amount', null, $checkout['availableBalance']) }}" required
+                                    data-payment-amount data-payment-balance="{{ $checkout['availableBalance'] }}"
+                                    {{ inputAttrs('amount', 'public-payment-amount') }}>
                                 @error('amount')<div class="invalid-feedback d-block" id="amount-error">{{ $message }}</div>@enderror
                             </div>
                             <div class="mb-3">
@@ -141,10 +142,11 @@
                             <p class="small mb-1">Payment Gateway Fees: {{ $invoice->currency }} <span data-payment-extra-charge>{{ $checkout['providers'][$checkout['defaultProvider']]['extraCharge'] }}</span></p>
                             <p class="fw-semibold">Total Payment: {{ $invoice->currency }} <span data-payment-total>{{ $checkout['providers'][$checkout['defaultProvider']]['total'] }}</span></p>
                             <button class="btn btn-primary" type="submit">Payment</button>
-                            </form>
-                        @else
-                            <p class="mb-0 text-body-secondary">No payment methods are currently available.</p>
-                        @endif
+                        </form>
+                    @elseif ($checkout['providers'] === [])
+                        <p class="mb-0 text-body-secondary">No payment methods are currently available.</p>
+                    @else
+                        <p class="mb-0 text-body-secondary">The remaining balance is reserved by pending payments.</p>
                     @endif
                 </section>
             @else

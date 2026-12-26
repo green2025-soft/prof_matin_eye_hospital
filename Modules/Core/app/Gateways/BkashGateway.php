@@ -64,29 +64,32 @@ final class BkashGateway extends BaseGateway
         $values = $legacy
             ? ['paymentID' => $attempt->provider_reference]
             : ['paymentId' => $attempt->provider_reference];
-        $response = $this->request($http, 'POST', $queryUrl, $values);
-        $this->assertPaymentResponse($response);
-        $responsePaymentId = $legacy ? ($response['paymentID'] ?? null) : ($response['paymentId'] ?? null);
+        $callbackPaymentId = $callback['paymentID'] ?? $callback['paymentId'] ?? null;
+        $callbackStatus = strtolower((string) ($callback['status'] ?? ''));
+        $callbackCancelled = $callbackPaymentId === $attempt->provider_reference
+            && in_array($callbackStatus, ['cancel', 'cancelled', 'canceled', 'failed', 'failure'], true);
 
-        if (in_array($response['transactionStatus'] ?? null, ['Initiated', 'Pending'], true)
-            && ($callback['status'] ?? null) === 'success'
-            && ($callback['paymentID'] ?? null) === $attempt->provider_reference) {
+        if ($callbackStatus === 'success' && $callbackPaymentId === $attempt->provider_reference) {
             try {
-                $this->request($http, 'POST', $this->baseUrl($settings).($legacy ? '/execute' : '/payment/execute'), $values);
+                $response = $this->request($http, 'POST', $this->baseUrl($settings).($legacy ? '/execute' : '/payment/execute'), $values);
+                $this->assertPaymentResponse($response);
             } catch (ValidationException) {
-                // An execute timeout can follow a successful debit. Query before deciding its result.
+                // Query is bKash's recovery path when execute times out or already completed.
+                $response = $this->request($http, 'POST', $queryUrl, $values);
+                $this->assertPaymentResponse($response);
             }
-
+        } else {
             $response = $this->request($http, 'POST', $queryUrl, $values);
             $this->assertPaymentResponse($response);
-            $responsePaymentId = $legacy ? ($response['paymentID'] ?? null) : ($response['paymentId'] ?? null);
         }
 
+        $responsePaymentId = $legacy ? ($response['paymentID'] ?? null) : ($response['paymentId'] ?? null);
         $status = $response['transactionStatus'] ?? null;
 
         if ($status !== 'Completed') {
             $failed = $responsePaymentId === $attempt->provider_reference
-                && in_array($status, ['Failed', 'Cancelled', 'Canceled', 'Expired'], true);
+                && (in_array($status, ['Failed', 'Cancelled', 'Canceled', 'Expired'], true)
+                    || ($callbackCancelled && in_array($status, ['Initiated', 'Pending'], true)));
 
             return new GatewayVerification($failed ? 'failed' : 'pending');
         }

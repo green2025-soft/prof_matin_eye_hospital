@@ -1,3 +1,8 @@
+<style>
+    .app-table thead th{
+        background: #79afff !important;
+    }
+</style>
 @extends('core::layouts.app')
 
 @section('title', $pageTitle)
@@ -63,7 +68,7 @@
 
         <div class="row g-3 mt-0">
             <div class="col-md-4">
-                <label class="form-label" for="investigation_doctor_id">Doctor <span class="text-danger" aria-hidden="true">*</span></label>
+                <label class="form-label" for="investigation_doctor_id">Refd. Doctor <span class="text-danger" aria-hidden="true">*</span></label>
                 <select class="{{ inputClass('doctor_id', 'form-select') }}" id="investigation_doctor_id" name="doctor_id"
                     data-ajax-select data-url="{{ route('hospital.doctors.options') }}"
                     data-value-field="id" data-label-field="text" data-placeholder="Select a doctor" required
@@ -146,7 +151,7 @@
                         <th scope="col">Category</th>
                         <th scope="col">Eye</th>
                         <th class="text-end" scope="col">Rate</th>
-                        <th class="text-end" scope="col">Actions</th>
+                        <th class="text-end" scope="col">Action</th>
                     </tr>
                 </thead>
                 <tbody data-clinical-investigation-items></tbody>

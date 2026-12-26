@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\Models\CheckoutAttempt;
 use Modules\Core\Services\CheckoutService;
 
@@ -13,23 +14,28 @@ class GatewayController extends Controller
 {
     public function callback(Request $request, string $gateway, string $token, CheckoutService $payments): RedirectResponse
     {
-        $attempt = $payments->verify($gateway, $token, $this->callbackValues($request));
-        [$flashKey, $message] = match ($attempt->status) {
-            CheckoutAttempt::STATUS_PAID => [
-                'status',
-                'Payment confirmed and recorded. Thank you.',
-            ],
-            CheckoutAttempt::STATUS_FAILED => [
-                'warning',
-                'The provider confirmed that payment did not complete. The invoice is unchanged; you can try again.',
-            ],
-            default => [
-                'warning',
-                'Payment is still awaiting provider confirmation. The invoice and workspace access are unchanged while we verify the result.',
-            ],
-        };
+        $callbackValues = $this->callbackValues($request);
 
-        return redirect()->to($attempt->return_url)->with($flashKey, $message);
+        try {
+            $attempt = $payments->verify($gateway, $token, $callbackValues);
+        } catch (ValidationException) {
+            $attempt = CheckoutAttempt::where('token', $token)
+                ->where('provider', $gateway)
+                ->firstOrFail();
+
+            if (! in_array($attempt->status, [CheckoutAttempt::STATUS_PAID, CheckoutAttempt::STATUS_FAILED], true)) {
+                return redirect()->to($attempt->return_url)
+                    ->with('info', 'Gateway returned to the site, but payment confirmation is still pending. The invoice will update after verification.');
+            }
+        }
+
+        $response = redirect()->to($attempt->return_url);
+
+        if ($attempt->status === CheckoutAttempt::STATUS_PAID) {
+            return $response->with('status', 'Payment confirmed and recorded. Thank you.');
+        }
+
+        return $response;
     }
 
     public function notify(Request $request, string $gateway, string $token, CheckoutService $payments): JsonResponse
@@ -37,9 +43,9 @@ class GatewayController extends Controller
         $attempt = $payments->verify($gateway, $token, $this->callbackValues($request));
 
         return response()->json([
-                'received' => true,
-                'status' => $attempt->status,
-            ]);
+            'received' => true,
+            'status' => $attempt->status,
+        ]);
     }
 
     private function callbackValues(Request $request): array
@@ -47,6 +53,7 @@ class GatewayController extends Controller
         return $request->validate([
             'val_id' => ['nullable', 'string', 'max:190'],
             'paymentID' => ['nullable', 'string', 'max:190'],
+            'paymentId' => ['nullable', 'string', 'max:190'],
             'payment_ref_id' => ['nullable', 'string', 'max:190'],
             'status' => ['nullable', 'string', 'max:50'],
         ]);

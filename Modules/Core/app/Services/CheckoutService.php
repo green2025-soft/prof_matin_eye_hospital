@@ -4,6 +4,7 @@ namespace Modules\Core\Services;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -71,20 +72,24 @@ class CheckoutService
             }
         }
 
-        $active = $canPay ? CheckoutAttempt::where('active_invoice_id', $invoice->getKey())
+        $activeAttempts = $canPay ? CheckoutAttempt::where('active_invoice_id', $invoice->getKey())
             ->orderByDesc('id')
-            ->first(['id', 'provider', 'status', 'redirect_url', 'submitted_reference', 'amount_minor', 'extra_charge_minor', 'created_at']) : null;
+            ->get(['id', 'provider', 'manual_method_name', 'manual_method_id', 'status', 'redirect_url', 'submitted_reference', 'amount_minor', 'extra_charge_minor', 'created_at']) : collect();
+        $active = $activeAttempts->first();
+        $reservedMinor = $this->reservedPrincipalMinor($activeAttempts);
+        $availableMinor = max(0, $invoice->outstandingMinor() - $reservedMinor);
 
-        if ($active !== null && $active->provider !== 'manual') {
-            unset($providers['manual']);
-            $manualInstructions = '';
-            $manualMethods = [];
+        foreach ($providers as $provider => $method) {
+            $charge = Money::percentageOf($availableMinor, $method['extraChargePercent']);
+            $providers[$provider]['extraCharge'] = Money::decimal($charge);
+            $providers[$provider]['total'] = Money::decimal($availableMinor + $charge);
         }
 
         return [
             'canPay' => $canPay,
             'providers' => $providers,
             'defaultProvider' => isset($providers[$preferredProvider]) ? $preferredProvider : (isset($providers['manual']) ? 'manual' : array_key_first($providers)),
+            'availableBalance' => Money::decimal($availableMinor),
             'manualInstructions' => $manualInstructions,
             'manualMethods' => $manualMethods,
             'activeAttempt' => $active === null ? null : [
@@ -135,7 +140,7 @@ class CheckoutService
         }
 
         $this->assertEnvironment($settings);
-        $manualMethod = $provider === 'manual'? $this->manualMethod($settings, $values['manual_method_id'] ?? null) : null;
+        $manualMethod = $provider === 'manual' ? $this->manualMethod($settings, $values['manual_method_id'] ?? null) : null;
         $paymentAmount = Money::minor($values['amount']);
 
         $attempt = $invoice->locked(function (Invoice $current) use ($actor, $publicToken, $values, $provider, $settings, $manualMethod, $paymentAmount): CheckoutAttempt {
@@ -149,19 +154,44 @@ class CheckoutService
                 throw ValidationException::withMessages(['amount' => 'Enter a payment amount within the remaining invoice balance.']);
             }
 
-            $active = CheckoutAttempt::where('active_invoice_id', $current->getKey())
+            $activeAttempts = CheckoutAttempt::where('active_invoice_id', $current->getKey())
                 ->orderByDesc('id')
                 ->lockForUpdate()
-                ->first();
+                ->get();
+            $active = $activeAttempts->first(function (CheckoutAttempt $attempt) use ($provider, $manualMethod): bool {
+                if ($attempt->provider !== $provider) {
+                    return false;
+                }
+
+                if ($provider !== 'manual') {
+                    return true;
+                }
+
+                $methodId = $manualMethod['id'] ?? null;
+                $methodName = $manualMethod['name'] ?? null;
+
+                return $attempt->manual_method_id === $methodId
+                    || ($attempt->manual_method_id === null && $attempt->manual_method_name === $methodName);
+            });
 
             if ($active !== null) {
-                if ($provider !== 'manual' && $active->provider !== 'manual') {
-                    $active = null;
-                } elseif ($active->provider !== $provider || $active->status === CheckoutAttempt::STATUS_CREATING) {
+                if ($active->status === CheckoutAttempt::STATUS_CREATING) {
                     throw ValidationException::withMessages(['provider' => 'A payment request already exists for this invoice. Resume it or wait for its result.']);
-                } else {
-                    return $active;
                 }
+
+                $reservedAmount = $active->amount_minor - $active->extra_charge_minor;
+
+                if ($reservedAmount !== $paymentAmount) {
+                    throw ValidationException::withMessages(['provider' => 'A payment request already exists for this method and amount. Check its status before trying again.']);
+                }
+
+                return $active;
+            }
+
+            $reservedMinor = $this->reservedPrincipalMinor($activeAttempts);
+
+            if ($paymentAmount > $current->outstandingMinor() - $reservedMinor) {
+                throw ValidationException::withMessages(['amount' => 'The amount exceeds the invoice balance available after pending payments.']);
             }
 
             $attempt = new CheckoutAttempt;
@@ -191,6 +221,7 @@ class CheckoutService
                 'reference' => Str::upper(Str::random(20)),
                 'provider' => $provider,
                 'manual_method_name' => $manualMethod['name'] ?? null,
+                'manual_method_id' => $manualMethod['id'] ?? null,
                 'amount_minor' => $amount,
                 'extra_charge_minor' => $extraCharge,
                 'currency' => $current->currency,
@@ -251,7 +282,7 @@ class CheckoutService
         $result = $this->gateway($provider)->verify($attempt, $settings, $callback);
 
         if ($result->status === 'pending') {
-            return $attempt;
+            return CheckoutAttempt::whereKey($attempt->getKey())->firstOrFail();
         }
 
         return $attempt->invoice->locked(function (Invoice $invoice) use ($attempt, $result): CheckoutAttempt {
@@ -439,6 +470,13 @@ class CheckoutService
         $displayName = trim((string) ($settings['display_name'] ?? ''));
 
         return $displayName !== '' ? $displayName : config('settings.groups.'.$provider.'.label');
+    }
+
+    private function reservedPrincipalMinor(Collection $attempts): int
+    {
+        return $attempts->sum(
+            fn (CheckoutAttempt $attempt): int => $attempt->amount_minor - $attempt->extra_charge_minor
+        );
     }
 
     private function manualMethod(array $settings, mixed $methodId): ?array

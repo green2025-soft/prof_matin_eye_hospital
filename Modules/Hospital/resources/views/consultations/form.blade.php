@@ -75,7 +75,7 @@
 
         <div class="row g-3 mt-0">
             <div class="col-md-4">
-                <label class="form-label" for="consultation_doctor_id">Doctor <span class="text-danger" aria-hidden="true">*</span></label>
+                <label class="form-label" for="consultation_doctor_id">Refd. Doctor <span class="text-danger" aria-hidden="true">*</span></label>
                 <select class="{{ inputClass('doctor_id', 'form-select') }}" id="consultation_doctor_id" name="doctor_id"
                     data-ajax-select data-url="{{ route('hospital.doctors.options') }}"
                     data-value-field="id" data-label-field="text" data-placeholder="Select a doctor" required

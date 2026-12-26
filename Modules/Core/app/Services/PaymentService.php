@@ -89,8 +89,8 @@ class PaymentService
                 throw ValidationException::withMessages(['invoice_id' => 'The verified checkout does not match an issued invoice.']);
             }
 
-            if ($values['amount_minor'] < 1 || (! $isGatewaySettlement
-                && (! $invoice->isPayable() || $values['amount_minor'] > $invoice->outstandingMinor()))) {
+            if ($values['amount_minor'] < 1 || ! $invoice->isPayable()
+                || $values['amount_minor'] > $invoice->outstandingMinor()) {
                 throw ValidationException::withMessages(['amount' => 'Select an unpaid invoice and enter an amount within its remaining balance.']);
             }
 
