@@ -18,7 +18,8 @@ class PrescriptionOptionRequest extends BaseRequest
                 'bail', 'required', 'string', 'max:255',
                 $this->unique('name')->where('section', is_string($section) ? $section : ''),
             ],
-            'ordering'  => ['sometimes', 'integer', 'between:0,65535'],
+            'name_bn' => ['nullable', 'string', 'max:255'],
+            'ordering' => ['sometimes', 'integer', 'between:0,65535'],
         ];
     }
 }

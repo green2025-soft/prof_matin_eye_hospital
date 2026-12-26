@@ -1,35 +1,20 @@
-<section class="app-prescription-note mb-3">
-    <div class="app-prescription-section-heading d-flex align-items-center gap-2">
-        <h3 class="mb-0">Investigations</h3>
-        <button class="btn btn-outline-primary btn-sm" type="button"
-            data-bs-toggle="modal" data-bs-target="#prescription-investigations-modal"
-            aria-label="Add or edit investigations">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-        </button>
+<section class="app-prescription-section" id="prescription-investigations-section">
+    <h3>Investigations / Tests</h3>
+    <div class="app-prescription-search">
+        @include('prescription::prescriptions.picker-search', ['pickerField' => 'investigations', 'hint' => 'Click or search eye / lab test...'])
     </div>
-    <ul class="app-prescription-section-preview" id="investigations-preview"></ul>
+    @include('prescription::prescriptions.picker', [
+        'pickerField' => 'investigations',
+        'pickerValue' => getValue('investigations', $record),
+        'pickerUrl' => route('hospital.investigations.options'),
+    ])
+    @include('prescription::prescriptions.clinical-items', ['pickerField' => 'investigations'])
+    <template id="rx-investigation-eye">
+        <select class="form-select form-select-sm rx-item-extra" aria-label="Eye">
+            <option value="" hidden>Eye</option>
+            @foreach ($investigationEyes as $eye)
+                <option value="{{ $eye }}">{{ $eye }}</option>
+            @endforeach
+        </select>
+    </template>
 </section>
-
-@push('prescription-modals')
-    <div class="modal fade app-prescription-section-modal prescription-note-modal"
-        id="prescription-investigations-modal" tabindex="-1"
-        aria-labelledby="investigations-modal-heading" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 class="modal-title h5" id="investigations-modal-heading">Investigations</h2>
-                    @include('prescription::prescriptions.picker-search', ['pickerField' => 'investigations'])
-                    <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    @include('prescription::prescriptions.picker', [
-                        'pickerField' => 'investigations',
-                        'pickerValue' => getValue('investigations', $record),
-                        'pickerUrl' => route('hospital.investigations.options'),
-                    ])
-                    @include('prescription::prescriptions.clinical-items', ['pickerField' => 'investigations'])
-                </div>
-            </div>
-        </div>
-    </div>
-@endpush

@@ -13,12 +13,11 @@ Glass Prescription-এর আলাদা form এই editor ব্যবহা�
 
 | File | কাজ |
 | --- | --- |
-| [prescription-medicines.js](../../resources/js/prescription-medicines.js) | Search, medicine row, dose presets, duration, unit ও Rx preview |
+| [prescription-medicines.js](../../resources/js/prescription-medicines.js) | Search, medicine row, dose presets, duration, unit |
 | [prescription-application-dose.js](../../resources/js/prescription-application-dose.js) | Dosage group, Drop/Gel quantity ও daily-use entry |
 | [prescription-instructions.js](../../resources/js/prescription-instructions.js) | Food buttons, instruction search ও inline instruction save |
 | [prescription-keyboard.js](../../resources/js/prescription-keyboard.js) | Shortcut ও field-to-field focus |
 | [prescription-palette.js](../../resources/js/prescription-palette.js) | Unit picker-এর positioning, trigger keyboard, Escape ও open/close |
-| [prescription-header-dropdown.js](../../resources/js/prescription-header-dropdown.js) | Modal header search-এর নিচে Select2 results রাখা |
 | [select2-empty-search.js](../../resources/js/select2-empty-search.js) | Search-এ মিল না পাওয়ার পরই নতুন নাম যোগের অনুমতি |
 
 ```mermaid
@@ -30,25 +29,22 @@ flowchart TD
     E --> F[addMedicine → attachRow]
     C --> G[Frequency / Type / Duration / Instructions]
     F --> G
-    G --> H[Named fields → updatePreview]
+    G --> H[Named form fields]
     H --> I[Normal form submit → Request → Service]
 ```
 
 ## 2. Blade ও DOM contract
 
 মূল form হলো [`form.blade.php`](resources/views/prescriptions/form.blade.php)-এর
-`#prescription-form`। [`rx-modal.blade.php`](resources/views/prescriptions/rx-modal.blade.php)
-form-এর বাইরে render হয়; তাই submit হওয়া modal control-এ `form="prescription-form"` থাকে।
+`#prescription-form`। [medicines.blade.php](resources/views/prescriptions/medicines.blade.php) এখন এই ফর্মের ভেতরেই থাকে।
 
 | Selector | ব্যবহার |
 | --- | --- |
-| `#prescription-rx-modal` | Rx modal; validation/focus এখানেই ফিরে আসে |
+| `#prescription-rx-section` | ওষুধ সার্চ ও সম্পাদনার অংশ |
 | `#prescription-medicine-search` | Medicine বাছাইয়ের unnamed Select2 search |
-| `#prescription-rx-options` | Search result-এর medicine chips |
 | `#prescription-medicines` | Medicine row-এর বর্তমান DOM order |
 | `#prescription-medicine-template` | নতুন row-এর Blade template; `__INDEX__` replace হয় |
 | `.prescription-medicine-row` | একটি medicine-এর সব control ও row state |
-| `#prescription-medicine-preview` | মূল pad-এর Rx summary |
 | `.prescription-frequency-mode` | Dose preset dropdown for the row's Dose field |
 | `#prescription-unit-palette` | Reusable floating Unit choices |
 
@@ -57,17 +53,19 @@ Row markup এক জায়গায়: [`medicine-row.blade.php`](resources/views
 
 ### আসল submitted values
 
-প্রতিটি row-এর নাম `medicines[index][field]`; নিচের সাতটি field server-এ যায়।
+প্রতিটি row-এর নাম `medicines[index][field]`; নিচের নয়টি field server-এ যায়।
 
 | Field | অর্থ |
 | --- | --- |
 | `product_id` | Catalog medicine ID; manual name হলে blank |
 | `medicine_name` | Medicine name; catalog link থাকলে server catalog name ব্যবহার করে |
-| `dosage_type` | `tablet_capsule`, `drop`, `gel_ointment` অথবা `other` |
+| `dosage_type` | `PrescriptionMedicine::dosageTypes()` থেকে নির্বাচিত ফর্ম |
+| `administration_route` | ব্যবহারকারী নির্বাচিত চোখ বা প্রয়োগপথ |
+| `directions_bn` | বাংলায় ডোজ |
 | `frequency` | `1+0+1` অথবা application directions-এর মতো মূল Dose text |
 | `dose` | UI-এর Unit label; যেমন `টা`, `ফোটা`, `চামচ` |
 | `duration` | `5 দিন`, `চলবে` অথবা Custom text |
-| `instructions` | Food instruction অথবা নির্বাচিত custom instruction |
+| `instructions` | সরাসরি লেখা নির্দেশনা বা ক্যাটালগের প্রিসেট |
 
 UI-এর **Dose** label আসলে `frequency` field সম্পাদনা করে; dropdown-এর saved preset একই field-এ কপি হয়।
 **Unit** label `dose` field লেখে। Drop/Gel quantity, duration count/unit এবং instruction search
@@ -82,20 +80,16 @@ UI-এর **Dose** label আসলে `frequency` field সম্পাদনা
 | `nextIndex` | নতুন input name-এর index; saved index-এর সর্বোচ্চ মানের পর থেকে বাড়ে |
 | `rowsByChoice` | Choice ID → matching jQuery rows; আগে থেকে থাকা একাধিক matching row-ও ধরে |
 | `optionsByChoice` | Choice ID → Select2 `<option>`; একই option বারবার বানায় না |
-| `suggestionButtons` | Choice ID → result chip; selection highlight update করে |
 | `unitNames` | Preset, loaded ও saved Unit label-এর Set |
 | `unitButtons` | Label → current palette button; duplicate button ঠেকায় |
 | `$activeUnit` | খোলা Unit palette কোন control-এর জন্য কাজ করছে |
-| `nextPreviewOrder` | Modal order বজায় রেখে preview-তে medicine-এর chronological অবস্থান |
-| `$focusAfterOpen` | Modal খুলে গেলে কোন input-এ focus ফিরবে |
 | `unitOptionsRequest`, `unitOptionsLoaded` | একসঙ্গে এক Unit request এবং loaded state |
 
-প্রতি row-এ jQuery `.data()`-তে `choiceId`, `previewOrder` ও `preview` থাকে।
-এগুলো database field নয়; যথাক্রমে selection link, pad preview order ও summary element ধরে।
+প্রতি row-এর `choiceId` দিয়ে Select2-এর সঙ্গে সংযোগ রাখা হয়।
 Row delete হলে অন্য row-এর index নতুন করে সাজানো হয় না। Save order DOM-এর order থেকে আসে।
 
 Instruction module-এর আলাদা `pendingInstructionWrites` counter এবং selector-এর
-`instructionCreateRequest` আছে। Inline save চললে সেই row removal, Rx modal close এবং
+`instructionCreateRequest` আছে। Inline save চললে সেই row removal এবং
 Prescription submit অপেক্ষা করে; ব্যর্থ হলেও completion handler control আবার চালু করে।
 
 ## 4. Page initialize হওয়ার ধাপ
@@ -104,11 +98,11 @@ Prescription submit অপেক্ষা করে; ব্যর্থ হল�
 2. Blade saved row render করে; validation failure হলে old input অগ্রাধিকার পায়।
 3. `initializePrescriptionMedicines()` DOM handles, Unit palette, instruction manager ও maps তৈরি করে।
 4. Saved row-এর input name পড়ে `nextIndex` নির্ধারণ করে এবং প্রতিটিতে `attachRow()` চালায়।
-5. `attachRow()` frequency, duration, Unit, instructions, dosage mode, choice link ও preview প্রস্তুত করে।
-6. Medicine Select2 configure হয়; তারপর selection/modal/row events bind হয়।
+5. `attachRow()` frequency, duration, Unit, instructions, dosage mode, choice link প্রস্তুত করে।
+6. Medicine Select2 configure হয়; তারপর selection/row events bind হয়।
 7. শেষে `initializePrescriptionKeyboard()` shortcuts ও focus order connect করে।
 
-Initialize করার সময় saved directions নতুন format-এ লিখে দেওয়া হয় না।
+সেভ করা বাংলা ডোজ ফাঁকা থাকলে পরিচিত ইংরেজি ডোজ থেকে বাংলা দেখায়।
 Saved Dose preset মিললে dropdown-এ সেটি দেখা যায়; না মিললে Custom dose দেখায়।
 
 ### কোন function কোথা থেকে call হয়
@@ -116,14 +110,13 @@ Saved Dose preset মিললে dropdown-এ সেটি দেখা যা�
 | শুরু | Call flow |
 | --- | --- |
 | Page ready | `initializePrescriptionForm` → `initializePrescriptionMedicines` |
-| Saved row / নতুন row | Saved-row iteration / `addMedicine` → `attachRow` → editors + `registerChoice` + `attachPreview` |
-| Search selection | `select2:select` → `addMedicine` → `firstPrescriptionDoseControl` → `focusMedicineInput` |
-| Dose preset / custom choice | `selectDosePreset` / `selectCustomDose` → `frequency` input → `syncFrequencyPicker` → `updatePreview` |
-| Type change | `changeDosageType` → `initializeFrequency` → `refreshUnitToggle` → `updatePrescriptionDoseType` → `updatePreview` |
-| Duration change | `updateDuration` → duration-value `input` → `updatePreview` |
-| Pad title / native invalid input | Title click / `showInvalidMedicine` → `focusMedicineInput` |
+| Saved row / নতুন row | Saved-row iteration / `addMedicine` → `attachRow` → editors + `registerChoice` |
+| Search selection | `select2:select` → `addMedicine` → `.prescription-frequency-value` |
+| Dose preset / custom choice | `selectDosePreset` / `selectCustomDose` → `frequency` input → `initializeFrequency` |
+| Type change | `changeDosageType` → `initializeFrequency` → `refreshUnitToggle` → `updatePrescriptionDoseType` |
+| Duration change | `updateDuration` → duration-value `input` |
+| Invalid input | `revealField` |
 
-ফাইলের প্রথম নয়টি row/value helper module scope-এ আছে; প্রয়োজনীয় `$row`/value argument নেয়।
 Maps ও Unit palette-এর state-নির্ভর functions `initializePrescriptionMedicines()` closure-এর ভিতরে থাকে।
 
 ## 5. Search থেকে medicine যোগ হওয়া
@@ -139,22 +132,26 @@ Search debounce `250 ms`; request-এ `search` ও `page` যায়।
 
 `createTag()` eligible name-কে `manual:<name>` choice ID দেয়। Catalog choice-এ actual product ID থাকে।
 `select2:select` → search close → `addMedicine()` → প্রথম dose control-এ focus।
-`processResults()` dropdown-এর পাশাপাশি `renderSuggestions()` দিয়ে result chips refresh করে।
 
 ## 6. Add, edit ও remove lifecycle
 
 - `addMedicine()` আগে `rowsByChoice` দেখে; একই selected choice থাকলে নতুন row না বানিয়ে সেটিই দেয়।
 - নতুন row template থেকে আসে, `nextIndex` বসে, product/name fill হয় এবং list-এর শুরুতে prepend হয়।
-- `attachRow()` controls, state, preview এবং native invalid-field focus connect করে।
-- Pad-এর medicine title click করলে `focusMedicineInput()` সেই row-এর dose entry খুলে দেয়।
+- `attachRow()` ডোজ, সময়কাল ও নির্দেশনার ইনপুট প্রস্তুত করে।
 - Name সরাসরি বদলালে `detachRenamedMedicine()` → `detachChoice()` চলে; `product_id` ও Generic display clear হয়ে manual হয়।
 - `removeRow()` pending instruction save পরীক্ষা করে, Unit palette ও Select2 বন্ধ/destroy করে,
-  choice link, preview এবং row সরায়; তারপর count update করে।
-- Search unselect বা selected chip click-এ `removeChoice()` matching rows সরানোর চেষ্টা করে।
+  তারপর choice link এবং row সরায়।
+- Search unselect-এ `removeChoice()` matching rows সরানোর চেষ্টা করে।
   Pending save-এর কারণে row থাকলে search choice আবার selected রাখা হয়।
 
 নতুন row উপরে আসে; saved rows-এর input index এবং visible order একই বিষয় নয়।
 একটি row-এর input names বদলালে template, validation error IDs ও index parsing একসঙ্গে দেখতে হবে।
+
+নতুন ওষুধ বাছলে `addMedicine()` একবার Pharmacy-র ডিফল্টগুলো বসায়। `dosage_en` যায় `frequency`-তে,
+`dosage_bn` যায় `directions_bn`-এ, `duration` যায় `duration`-এ এবং `instruction_bn` যায় `instructions`-এ।
+ক্যাটালগে পরে পরিবর্তন হলেও আগের প্রেসক্রিপশনের মান অপরিবর্তিত থাকে।
+
+[prescription-directions.js](../../resources/js/prescription-directions.js) ওষুধের ধরন, পরিমাণ ও দৈনিক ব্যবহার স্পষ্ট থাকলে পরিচিত drop, tablet ও capsule-এর ডোজ বাংলা ও ইংরেজির মধ্যে অনুবাদ করে। সংখ্যার প্রিসেটে শুধু অঙ্কের ভাষা বদলায়। অপরিচিত নির্দেশনার ক্ষেত্রে Dosage (EN) ও Dosage (BN) আলাদাভাবে লেখা যায়। হাতে লেখা অনুবাদ অক্ষত থাকে। ফর্ম ও প্রিন্টে ওষুধের ধরন ও নাম, ইংরেজি ডোজ ও সময়কাল, তারপর বাংলা ডোজ ও নির্দেশনা আলাদা লাইনে থাকে। প্রিন্টে অনুবাদ দেখানো ডেটাবেস পরিবর্তন করে না।
 
 ## 7. Type, frequency, duration, food ও Unit
 
@@ -162,7 +159,7 @@ Search debounce `250 ms`; request-এ `search` ও `page` যায়।
 
 `PrescriptionController::formData()` tenant-এর dose presets ID order-এ আনে।
 `medicine-row.blade.php` একই options menu saved ও নতুন row-তে render করে।
-Preset click → `selectDosePreset()` → canonical `frequency` → preview; Custom dose-এর text সরাসরি edit হয়।
+Preset click → `selectDosePreset()` → canonical `frequency`; Custom dose-এর text সরাসরি edit হয়।
 
 ### Drop ও Gel / Ointment
 
@@ -175,7 +172,7 @@ Quick field edit হলে `updateApplicationDose()` existing `frequency` লে
 
 | Mode | Entry example | `frequency` example |
 | --- | --- | --- |
-| Drop | Amount `4`, দিনে `4` | `4 ফোঁটা করে 4 বার` |
+| Drop | Amount `4`, দিনে `4` | `4 drops 4 times daily` |
 | Gel | Amount `অল্প`, দিনে `4` | `অল্প করে 4 বার লাগাবেন` |
 
 এগুলো entry-format example; JS medicine-এর clinical amount/times নিজে নির্ধারণ করে না।
@@ -185,10 +182,10 @@ Quick field edit হলে `updateApplicationDose()` existing `frequency` লে
 
 `initializeDuration()` পরিচিত English/Bengali unit restore করে; unmatched text Custom রাখে।
 `updateDuration()` count + selected Bengali label লেখে; Continue → `চলবে`; Custom text সরাসরি থাকে।
-`displayDurationMode()` প্রয়োজনমতো count hide/disable করে এবং Custom input দেখায়।
+`displayDurationMode()` প্রয়োজনমতো count hide/disable করে। Duration সরাসরি লেখা যায়।
 
-Food button → `selectInstruction()` → hidden `instructions` → `updateInstructionRow()` ও preview।
-Selected food button থাকলে সেটি highlight হয়; অন্য instruction হলে removable badge দেখা যায়।
+Food button → `selectInstruction()` → `instructions` → `updateInstructionRow()`।
+নির্দেশনার লেখা সরাসরি পরিবর্তন করা যায়।
 Instruction search-এও একই empty-search guard চলে। Create URL শুধু অনুমোদিত form-এ থাকে।
 Explicit Create choice → AJAX `prescription.options.store`; success হলে সব row-এর local choices update হয়।
 Field error input-এর কাছে থাকে; workflow/network message Toastr-এ যায়।
@@ -205,21 +202,9 @@ Click, ArrowUp/Down, Enter/Space, প্রথম selected choice focus এব�
 `closeOnEscape()` menu বন্ধ করে opener-এ focus দেয়; `closeOutside()` বাইরের click/focus-এ menu বন্ধ করে।
 Dose preset-গুলো row-এর Bootstrap dropdown ব্যবহার করে; এই palette helper-এর অংশ নয়।
 
-## 8. Event ও preview flow
+## 8. সরাসরি সম্পাদনা
 
-Specific handlers আগে চলে: medicine name detach, Unit label refresh, frequency sync, Type mode switch।
-শেষের delegated `[name]` input/change handler সব medicine field-এর জন্য `updatePreview()` চালায়।
-নতুন row-ও একই `$rows` delegation পায়; প্রতি add-এ পুরো form-এর events rebind করা হয় না।
-
-`attachPreview()` একবার summary element তৈরি করে এবং row-এর `.data('preview')`-তে রাখে।
-`updatePreview()` current fields থেকে name, Generic এবং directions update করে; database query করে না।
-Dynamic names/directions jQuery `.text()` দিয়ে বসে, HTML হিসেবে interpret হয় না।
-Clinical note previews-এর আলাদা [prescription-preview.js](../../resources/js/prescription-preview.js)
-আছে; Rx medicine summary-এর owner `prescription-medicines.js`।
-
-Modal open-এর focus rule `focusOpenedModal()`-এ এবং close/pending-save rule `closeEditor()`-এ আছে।
-`closeMedicineControls($selects)` শুধু caller দেওয়া Select2 controls ও Unit palette বন্ধ করে।
-Search খোলার সময় শুধু row selectors দেওয়া হয়; modal বন্ধের সময় header-সহ modal-এর সব selectors দেওয়া হয়।
+ওষুধের নাম, ডোজ বা সময়কাল বদলাতে প্যাডের একই সারিতে লিখুন। সার্চ খুললে `closeMedicineControls()` অন্য খোলা সিলেক্ট ও ইউনিট তালিকা বন্ধ করে।
 
 ## 9. Keyboard flow
 
@@ -227,9 +212,9 @@ Search খোলার সময় শুধু row selectors দেওয়া হ�
 | --- | --- |
 | `F2` / `Alt+M` | Rx খুলে medicine search focus |
 | `F4` | Active row-এর Unit palette; application mode হলে প্রথম quantity field |
-| `F8` | Rx Done/close; pending instruction save থাকলে close অপেক্ষা করে |
+| `F8` | সার্চ বন্ধ করে Save বাটনে ফোকাস নেয়। সেভ করতে আলাদা করে বাটন চাপুন। |
 | Medicine name / Type-এ `Enter` | প্রথম applicable dose input |
-| Dose text-এ `Enter` / forward `Tab` | Visible food choice, তারপর Unit |
+| Dose text-এ `Enter` / forward `Tab` | Duration, বাংলা ডোজ ও নির্দেশনা |
 | Dose text-এ `ArrowDown` | Preset dropdown focus; preset বাছলে Dose field update হয় |
 | Unit palette-এ arrows, `Home`, `End` | Visible enabled choice navigation |
 | Food button select | Instruction বসিয়ে Unit focus |
@@ -237,7 +222,7 @@ Search খোলার সময় শুধু row selectors দেওয়া হ�
 
 Food buttons-এ Left/Right/Home/End কাজ করে; forward Tab Unit-এ যায়।
 Dose dropdown-এর Arrow/Enter/Space keys Bootstrap-এর native menu behavior ব্যবহার করে।
-Unit palette-এ Escape menu বন্ধ করে focus ফেরায়; closed palette-এর trigger-এ Escape Rx close করতে পারে।
+Unit palette-এ Escape menu বন্ধ করে focus ফেরায়।
 Shortcut handler অন্য modal open থাকলে কাজ করে না; modified Enter/IME typing বাধা দেয় না।
 
 ## 10. Submit থেকে server save
@@ -259,26 +244,25 @@ header save করে এবং submitted order-এ medicine rows replace কর
 
 | কাজ | আগে যে functions দেখবেন |
 | --- | --- |
-| Row lifecycle | `addMedicine`, `attachRow`, `removeRow`, `removeChoice`, `updateCount` |
+| Row lifecycle | `addMedicine`, `attachRow`, `removeRow`, `removeChoice` |
 | Selection state | `registerChoice`, `detachChoice`, `selectChoice`, `deselectChoice`, `syncSearchChecks` |
-| Search display | `medicineResult`, `renderSuggestions`, `updateSuggestion`, Select2 `createTag`/`data`/`processResults` |
-| Dose | `initializeFrequency`, `syncFrequencyPicker`, `selectDosePreset`, `selectCustomDose` |
-| Duration | `initializeDuration`, `displayDurationMode`, `updateDuration`, `previewDuration` |
+| Search display | `medicineResult`, Select2 `createTag`/`data`/`processResults` |
+| Dose | `initializeFrequency`, `selectDosePreset`, `selectCustomDose` |
+| Duration | `initializeDuration`, `displayDurationMode`, `updateDuration` |
 | Application | `dosageGroup`, `applicationType`, `readApplicationDose`, `updateApplicationDose`, `updatePrescriptionDoseType` |
-| Focus | `focusMedicineInput`, `showInvalidMedicine`, `firstPrescriptionDoseControl` |
+| Focus | `revealField`, `.prescription-frequency-value` |
 | Unit palette | `refreshUnitToggle`, `appendUnitChoice`, `renderUnitPalette`, `loadUnitOptions`, `openUnitPalette`, `closeUnitPalette`, `selectUnit` |
-| Preview order | `attachPreview`, saved `ordering`, `nextPreviewOrder` |
 | Instruction | `initializeRow`, `initializeInstructionSearch`, `selectInstruction`, `createInstruction`, `updateInstructionRow` |
 | Instruction failure/pending | `showInstructionFailure`, `clearInstructionError`, `finishInstructionSave`, `preventWhileSaving`, `canRemoveRow` |
 | Search eligibility | `setTerm`, `begin`, `complete`, `canCreate`, `bindSearch` |
-| Preview/keyboard | `attachPreview`, `updatePreview`, `initializePrescriptionKeyboard`, `moveOnEnter`, `moveChoiceFocus`, `moveFromFrequency`, `moveFromFood`, `handleShortcut` |
-| Modal/name/type events | `focusOpenedModal`, `closeEditor`, `closeMedicineControls`, `detachRenamedMedicine`, `changeDosageType` |
+| Keyboard | `initializePrescriptionKeyboard` |
+| Name/type events | `closeMedicineControls`, `detachRenamedMedicine`, `changeDosageType` |
 
-- Layout/field change: `medicine-row.blade.php` ও `rx-modal.blade.php`; selector ও `form` binding বজায় রাখুন।
-- Dose format change: application/frequency functions-এর সঙ্গে saved-text restore ও preview দেখুন।
+- Layout/field change: `medicine-row.blade.php` ও `medicines.blade.php`; selector ও `form` binding বজায় রাখুন।
+- Dose format change: application/frequency functions-এর সঙ্গে saved-text restore দেখুন।
 - নতুন persisted field: Blade → `PrescriptionRequest` → `PrescriptionService::medicineRows()` →
   [PrescriptionMedicine](app/Models/PrescriptionMedicine.php) এবং প্রয়োজনীয় migration একসঙ্গে পরিবর্তন করুন।
-- নতুন shortcut: `prescription-keyboard.js`; normal Enter/Tab, Type override ও modal return focus মিলিয়ে দেখুন।
+- নতুন shortcut: `prescription-keyboard.js`; normal Enter/Tab, Type override ও F8 focus মিলিয়ে দেখুন।
 - Search change: `select2-empty-search.js`-এর current-request/zero-match নিয়ম বজায় রাখুন।
 - UI hide/show: `[hidden]` control-এর ওপর Bootstrap display utility বসালে hiding override হচ্ছে কি না দেখুন।
 - Verification: source JS syntax, `npm run build`, existing saved Rx restore, manual search, Type/duration,

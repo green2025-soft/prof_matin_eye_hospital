@@ -17,78 +17,21 @@
                 <section class="col-lg-6" aria-labelledby="settings-general-heading">
                     <h2 class="h6 mb-3" id="settings-general-heading">General Prescription</h2>
                     <div class="row g-3">
-                        <div class="col-sm-6">
-                            <input name="data[general_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_enabled', 'form-check-input') }}" id="general_enabled" name="data[general_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_enabled', null, $values['general_enabled']) }} {{ inputAttrs('data.general_enabled', 'general_enabled') }}>
-                                <label class="form-check-label" for="general_enabled">Enable General Prescription</label>
+                        @foreach ($generalSwitches as $field => $label)
+                            <div class="col-sm-6">
+                                <input name="data[{{ $field }}]" type="hidden" value="0">
+                                <div class="form-check form-switch">
+                                    <input class="{{ inputClass('data.'.$field, 'form-check-input') }}"
+                                        id="{{ $field }}" name="data[{{ $field }}]" type="checkbox" value="1"
+                                        {{ getChecked(1, 'data.'.$field, null, $values[$field]) }}
+                                        {{ inputAttrs('data.'.$field, $field) }}>
+                                    <label class="form-check-label" for="{{ $field }}">{{ $label }}</label>
+                                </div>
+                                @error('data.'.$field)
+                                    <div class="invalid-feedback d-block" id="{{ $field }}-error">{{ $message }}</div>
+                                @enderror
                             </div>
-                            @error('data.general_enabled')<div class="invalid-feedback d-block" id="general_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_chief_complaints_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_chief_complaints_enabled', 'form-check-input') }}" id="general_chief_complaints_enabled" name="data[general_chief_complaints_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_chief_complaints_enabled', null, $values['general_chief_complaints_enabled']) }} {{ inputAttrs('data.general_chief_complaints_enabled', 'general_chief_complaints_enabled') }}>
-                                <label class="form-check-label" for="general_chief_complaints_enabled">Chief Complaint</label>
-                            </div>
-                            @error('data.general_chief_complaints_enabled')<div class="invalid-feedback d-block" id="general_chief_complaints_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_history_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_history_enabled', 'form-check-input') }}" id="general_history_enabled" name="data[general_history_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_history_enabled', null, $values['general_history_enabled']) }} {{ inputAttrs('data.general_history_enabled', 'general_history_enabled') }}>
-                                <label class="form-check-label" for="general_history_enabled">History</label>
-                            </div>
-                            @error('data.general_history_enabled')<div class="invalid-feedback d-block" id="general_history_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_examination_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_examination_enabled', 'form-check-input') }}" id="general_examination_enabled" name="data[general_examination_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_examination_enabled', null, $values['general_examination_enabled']) }} {{ inputAttrs('data.general_examination_enabled', 'general_examination_enabled') }}>
-                                <label class="form-check-label" for="general_examination_enabled">Examination</label>
-                            </div>
-                            @error('data.general_examination_enabled')<div class="invalid-feedback d-block" id="general_examination_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_diagnosis_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_diagnosis_enabled', 'form-check-input') }}" id="general_diagnosis_enabled" name="data[general_diagnosis_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_diagnosis_enabled', null, $values['general_diagnosis_enabled']) }} {{ inputAttrs('data.general_diagnosis_enabled', 'general_diagnosis_enabled') }}>
-                                <label class="form-check-label" for="general_diagnosis_enabled">Diagnosis</label>
-                            </div>
-                            @error('data.general_diagnosis_enabled')<div class="invalid-feedback d-block" id="general_diagnosis_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_investigations_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_investigations_enabled', 'form-check-input') }}" id="general_investigations_enabled" name="data[general_investigations_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_investigations_enabled', null, $values['general_investigations_enabled']) }} {{ inputAttrs('data.general_investigations_enabled', 'general_investigations_enabled') }}>
-                                <label class="form-check-label" for="general_investigations_enabled">Investigation</label>
-                            </div>
-                            @error('data.general_investigations_enabled')<div class="invalid-feedback d-block" id="general_investigations_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_advice_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_advice_enabled', 'form-check-input') }}" id="general_advice_enabled" name="data[general_advice_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_advice_enabled', null, $values['general_advice_enabled']) }} {{ inputAttrs('data.general_advice_enabled', 'general_advice_enabled') }}>
-                                <label class="form-check-label" for="general_advice_enabled">Advice</label>
-                            </div>
-                            @error('data.general_advice_enabled')<div class="invalid-feedback d-block" id="general_advice_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_follow_up_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_follow_up_enabled', 'form-check-input') }}" id="general_follow_up_enabled" name="data[general_follow_up_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_follow_up_enabled', null, $values['general_follow_up_enabled']) }} {{ inputAttrs('data.general_follow_up_enabled', 'general_follow_up_enabled') }}>
-                                <label class="form-check-label" for="general_follow_up_enabled">Follow-Up Date</label>
-                            </div>
-                            @error('data.general_follow_up_enabled')<div class="invalid-feedback d-block" id="general_follow_up_enabled-error">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-sm-6">
-                            <input name="data[general_header_enabled]" type="hidden" value="0">
-                            <div class="form-check form-switch">
-                                <input class="{{ inputClass('data.general_header_enabled', 'form-check-input') }}" id="general_header_enabled" name="data[general_header_enabled]" type="checkbox" value="1" {{ getChecked(1, 'data.general_header_enabled', null, $values['general_header_enabled']) }} {{ inputAttrs('data.general_header_enabled', 'general_header_enabled') }}>
-                                <label class="form-check-label" for="general_header_enabled">Print Hospital Header</label>
-                            </div>
-                            @error('data.general_header_enabled')<div class="invalid-feedback d-block" id="general_header_enabled-error">{{ $message }}</div>@enderror
-                        </div>
+                        @endforeach
                         <div class="col-12 prescription-paper-settings">
                             <div class="row g-2">
                                 <div class="col-sm-4">
@@ -299,6 +242,61 @@
                     </div>
                 </section>
             </div>
+            <section class="mt-4 border-top pt-3" aria-labelledby="chamber-footer-heading">
+                <h2 class="h6 mb-1" id="chamber-footer-heading">General Prescription · Chamber Footer</h2>
+                <p class="form-text mt-0 mb-3">These details appear on all general prescriptions when Print Chamber Footer is on. Leave unused fields blank.</p>
+                <div class="row g-3">
+                    @foreach (['old_chamber' => 'Old Chamber', 'new_chamber' => 'New Chamber'] as $prefix => $label)
+                        <div class="col-lg-6">
+                            <div class="border rounded-3 p-3">
+                                <h3 class="rx-chamber-label rx-{{ $prefix }}">{{ $label }}</h3>
+                                <div class="row g-2">
+                                    @foreach (['name' => 'Chamber Name', 'phone' => 'Phone', 'location' => 'Location'] as $suffix => $title)
+                                        @php($key = $prefix.'_'.$suffix)
+                                        <div class="{{ $suffix === 'location' ? 'col-12' : 'col-sm-6' }}">
+                                            <label class="form-label" for="{{ $key }}">{{ $title }}</label>
+                                            <input class="{{ inputClass('data.'.$key) }}" id="{{ $key }}" name="data[{{ $key }}]"
+                                                value="{{ getValue('data.'.$key, null, $values[$key]) }}"
+                                                {{ inputAttrs('data.'.$key, $key) }}>
+                                            @error('data.'.$key)
+                                                <div class="invalid-feedback d-block" id="{{ $key }}-error">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+                                    @endforeach
+                                    @php($key = $prefix.'_hours')
+                                    <div class="col-12">
+                                        <label class="form-label" for="{{ $key }}">Consultation Hours</label>
+                                        <textarea class="{{ inputClass('data.'.$key) }}" id="{{ $key }}" name="data[{{ $key }}]"
+                                            rows="2" maxlength="500" placeholder="One schedule per line"
+                                            {{ inputAttrs('data.'.$key, $key) }}>{{ getValue('data.'.$key, null, $values[$key]) }}</textarea>
+                                        @error('data.'.$key)
+                                            <div class="invalid-feedback d-block" id="{{ $key }}-error">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                    <div class="col-sm-6">
+                        <label class="form-label" for="chamber_website">Website</label>
+                        <input class="{{ inputClass('data.chamber_website') }}" id="chamber_website" name="data[chamber_website]"
+                            maxlength="255" value="{{ getValue('data.chamber_website', null, $values['chamber_website']) }}"
+                            {{ inputAttrs('data.chamber_website', 'chamber_website') }}>
+                        @error('data.chamber_website')
+                            <div class="invalid-feedback d-block" id="chamber_website-error">{{ $message }}</div>
+                        @enderror
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="chamber_email">Email</label>
+                        <input class="{{ inputClass('data.chamber_email') }}" id="chamber_email" name="data[chamber_email]"
+                            type="email" maxlength="255" value="{{ getValue('data.chamber_email', null, $values['chamber_email']) }}"
+                            {{ inputAttrs('data.chamber_email', 'chamber_email') }}>
+                        @error('data.chamber_email')
+                            <div class="invalid-feedback d-block" id="chamber_email-error">{{ $message }}</div>
+                        @enderror
+                    </div>
+                </div>
+            </section>
             <div class="d-flex gap-2 mt-4">
                 <a class="btn btn-danger" href="{{ route('prescription.dashboard') }}">Cancel</a>
                 <button class="btn btn-primary" type="submit">Save</button>

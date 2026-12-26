@@ -3,15 +3,6 @@
 @section('title', $pageTitle)
 
 @section('content')
-    @php
-        $hasClinicalFields = $settings['general_chief_complaints_enabled']
-            || $settings['general_history_enabled']
-            || $settings['general_examination_enabled']
-            || $settings['general_diagnosis_enabled']
-            || $settings['general_investigations_enabled'];
-        $medicineRows = $hasOldMedicines ? $medicineInputs : $record->medicines;
-    @endphp
-
     <div class="app-prescription-workspace d-flex flex-column">
         <div class="app-page-heading flex-shrink-0 mb-0">
             <h1 class="h4 mb-0">{{ $pageTitle }}</h1>
@@ -31,112 +22,103 @@
 
             <div class="app-card app-prescription-editor d-flex flex-column overflow-hidden">
 
-
                 <div class="app-prescription-editor-identity flex-shrink-0">
                     @include('prescription::partials.identity')
                 </div>
 
-                <div class="nav nav-tabs flex-shrink-0 px-3 d-lg-none" role="tablist"
-                    aria-label="Prescription sections">
-                    <button class="nav-link active" id="prescription-treatment-tab" type="button" role="tab"
-                        data-bs-toggle="tab" data-bs-target="#prescription-treatment-pane"
-                        aria-controls="prescription-treatment-pane" aria-selected="true">Rx &amp; Advice</button>
-                    @if ($hasClinicalFields)
-                        <button class="nav-link" id="prescription-notes-tab" type="button" role="tab"
-                            data-bs-toggle="tab" data-bs-target="#prescription-notes-pane"
-                            aria-controls="prescription-notes-pane" aria-selected="false">Clinical Notes</button>
-                    @endif
-                </div>
+                <div class="app-prescription-editor-body row g-0 flex-nowrap flex-grow-1">
+                    <aside class="app-prescription-editor-notes col-12 col-lg overflow-auto" id="prescription-notes-pane">
+                        @if ($settings['general_measurements_enabled'])
+                            @include('prescription::prescriptions.measurements')
+                        @endif
+                        @if ($settings['general_chief_complaints_enabled'])
+                            @include('prescription::prescriptions.note-field', [
+                                'noteField' => 'chief_complaints',
+                                'noteLabel' => 'C/C (Chief Complaints)',
+                                'hint' => 'Click or search complaint...',
+                            ])
+                        @endif
+                        @if ($settings['general_examination_enabled'])
+                            @include('prescription::prescriptions.note-field', [
+                                'noteField' => 'examination',
+                                'noteLabel' => 'O/E (Ocular Findings)',
+                                'hint' => 'Click or search OD/OS finding...',
+                            ])
+                        @endif
+                        @if ($settings['general_diagnosis_enabled'])
+                            @include('prescription::prescriptions.note-field', [
+                                'noteField' => 'diagnosis',
+                                'noteLabel' => 'Dx (Diagnosis)',
+                                'hint' => 'Click or search diagnosis...',
+                            ])
+                        @endif
+                        @if ($settings['general_investigations_enabled'])
+                            @include('prescription::prescriptions.investigations-field')
+                        @endif
+                        @if ($settings['general_advice_enabled'])
+                            @include('prescription::prescriptions.note-field', [
+                                'noteField' => 'advice',
+                                'noteLabel' => 'Advice / পরামর্শ',
+                                'hint' => 'Search advice (EN / বাংলা)...',
+                            ])
+                            <template id="rx-advice-bangla">
+                                <input class="form-control form-control-sm rx-item-extra" type="text"
+                                    lang="bn" maxlength="255" placeholder="বাংলা" aria-label="Advice (BN)">
+                            </template>
+                        @endif
 
-                <div class="app-prescription-editor-body tab-content row g-0 flex-nowrap flex-grow-1">
-                    @if ($hasClinicalFields)
-                        <aside class="app-prescription-editor-notes tab-pane col-12 col-lg d-lg-block overflow-auto"
-                            id="prescription-notes-pane"
-                            role="tabpanel" aria-labelledby="prescription-notes-tab" tabindex="0">
-                            @if ($settings['general_chief_complaints_enabled'])
-                                @include('prescription::prescriptions.note-field', [
-                                    'noteField' => 'chief_complaints',
-                                    'noteLabel' => 'C/C',
-                                ])
-                            @endif
-                            @if ($settings['general_history_enabled'])
-                                @include('prescription::prescriptions.history-field')
-                            @endif
-                            @if ($settings['general_examination_enabled'])
-                                @include('prescription::prescriptions.examination-field')
-                            @endif
-                             @if ($settings['general_investigations_enabled'])
-                                @include('prescription::prescriptions.investigations-field')
-                            @endif
-                            @if ($settings['general_diagnosis_enabled'])
-                                @include('prescription::prescriptions.note-field', [
-                                    'noteField' => 'diagnosis',
-                                    'noteLabel' => 'Diagnosis',
-                                ])
-                            @endif
+                        @if ($settings['general_surgery_advice_enabled'])
+                            <section class="app-prescription-section">
+                                <h3><label for="surgery_advice">Surgery / OT Advice (Optional)</label></h3>
+                                <div class="rx-entry rx-inline-field">
+                                    <textarea class="{{ inputClass('surgery_advice') }}" id="surgery_advice"
+                                        name="surgery_advice" rows="1" maxlength="5000"
+                                        placeholder="e.g. Phaco + IOL (RE)">{{ getValue('surgery_advice', $record) }}</textarea>
+                                    <strong class="rx-summary-label">Surgery / OT Advice:</strong>
+                                    @include('prescription::prescriptions.entry-buttons')
+                                </div>
+                                @error('surgery_advice')
+                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @enderror
+                            </section>
+                        @endif
+                        @if ($settings['general_follow_up_enabled'])
+                            @include('prescription::prescriptions.follow-up-field')
+                        @endif
+                    </aside>
 
-                        </aside>
-                    @endif
-
-                    <section class="app-prescription-editor-treatment tab-pane show active col-12 col-lg d-lg-flex
-                        flex-column position-relative overflow-auto"
-                        id="prescription-treatment-pane" role="tabpanel"
-                        aria-labelledby="prescription-treatment-tab" tabindex="0">
+                    <section class="app-prescription-editor-treatment col-12 col-lg d-flex flex-column position-relative overflow-auto"
+                        id="prescription-treatment-pane">
                         <img class="app-prescription-watermark" src="{{ asset('prescription-bg.png') }}"
                             width="500" height="500" alt="">
-
-
-                        <div class="row g-2 align-items-start mb-3">
-                            <div class="col-4 col-md-4">
-                                <label class="form-label" for="treatment_title"><b>Title</b></label>
-                                <input class="{{ inputClass('treatment_title') }}" id="treatment_title" type="text"
-                                    name="treatment_title" maxlength="255"
-                                    value="{{ getValue('treatment_title', $record, 'Treatment Plan') }}"
-                                    {{ inputAttrs('treatment_title', 'treatment_title') }}>
-                                @error('treatment_title')
-                                    <div class="invalid-feedback d-block" id="treatment_title-error">{{ $message }}</div>
-                                @enderror
+                        @if ($settings['general_treatment_plan_enabled'])
+                            <div class="row g-2 align-items-start mb-3">
+                                <div class="col-4 col-md-4">
+                                    <label class="form-label" for="treatment_title"><b>Title</b></label>
+                                    <input class="{{ inputClass('treatment_title') }}" id="treatment_title" type="text"
+                                        name="treatment_title" maxlength="255"
+                                        value="{{ getValue('treatment_title', $record, 'Treatment Plan') }}"
+                                        {{ inputAttrs('treatment_title', 'treatment_title') }}>
+                                    @error('treatment_title')
+                                        <div class="invalid-feedback d-block" id="treatment_title-error">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                                <div class="col-8 col-md-8">
+                                    <label class="form-label" for="treatment_value"><b>Value</b></label>
+                                    <textarea class="{{ inputClass('treatment_value') }}" id="treatment_value"
+                                        name="treatment_value" rows="1"
+                                        {{ inputAttrs('treatment_value', 'treatment_value') }}>{{ getValue('treatment_value', $record) }}</textarea>
+                                    @error('treatment_value')
+                                        <div class="invalid-feedback d-block" id="treatment_value-error">{{ $message }}</div>
+                                    @enderror
+                                </div>
                             </div>
-                            <div class="col-8 col-md-8">
-                                <label class="form-label" for="treatment_value"><b>Value</b></label>
-                                <textarea class="{{ inputClass('treatment_value') }}" id="treatment_value"
-                                    name="treatment_value" rows="1"
-                                    {{ inputAttrs('treatment_value', 'treatment_value') }}>{{ getValue('treatment_value', $record) }}</textarea>
-                                @error('treatment_value')
-                                    <div class="invalid-feedback d-block" id="treatment_value-error">{{ $message }}</div>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="app-prescription-section-heading d-flex align-items-center gap-2">
-                            <h2 class="app-prescription-rx mb-0"><i class="fa-solid fa-prescription" aria-hidden="true"></i></h2>
-                            <button class="btn btn-outline-primary btn-sm" type="button"
-                                data-bs-toggle="modal" data-bs-target="#prescription-rx-modal"
-                                aria-keyshortcuts="F2" title="Medicines (F2)"
-                                aria-label="Add or edit medicines">
-                                <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                            </button>
-                            <span class="small text-body-secondary ms-auto" id="prescription-medicine-count"
-                                aria-live="polite" aria-atomic="true"></span>
-                        </div>
-                         <ol class="app-prescription-rx-preview list-unstyled mb-0" id="prescription-medicine-preview"></ol>
-                        <p class="small text-body-secondary" id="prescription-medicine-empty">No Medicines Added.</p>
-
-
-
-
-
-                        <div class="app-prescription-editor-advice">
-                            @if ($settings['general_advice_enabled'])
-                                @include('prescription::prescriptions.note-field', [
-                                    'noteField' => 'advice',
-                                    'noteLabel' => 'Advice',
-                                ])
-                            @endif
-                            @if ($settings['general_follow_up_enabled'])
-                                @include('prescription::prescriptions.follow-up-field')
-                            @endif
-                        </div>
+                        @endif
+                        @if ($settings['general_medicines_enabled'])
+                            @include('prescription::prescriptions.medicines', [
+                                'medicineRows' => $hasOldMedicines ? $medicineInputs : $record->medicines,
+                            ])
+                        @endif
                         <span class="app-prescription-pad-signature align-self-end pt-3 mt-auto">Signature</span>
                     </section>
                 </div>
@@ -151,14 +133,13 @@
         </form>
     </div>
 
-    @stack('prescription-modals')
-    @include('prescription::prescriptions.rx-modal')
-
     @if ($canCreatePatient)
         @include('hospital::patients.modal')
     @endif
 
-    <template id="prescription-medicine-template">
-        @include('prescription::prescriptions.medicine-row', ['medicineIndex' => '__INDEX__', 'medicine' => []])
-    </template>
+    @if ($settings['general_medicines_enabled'])
+        <template id="prescription-medicine-template">
+            @include('prescription::prescriptions.medicine-row', ['medicineIndex' => '__INDEX__', 'medicine' => []])
+        </template>
+    @endif
 @endsection

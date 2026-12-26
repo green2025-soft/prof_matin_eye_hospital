@@ -52,7 +52,8 @@
                             <caption class="visually-hidden">Prescription options by section and display order</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Name</th>
+                                    <th scope="col">Name (EN)</th>
+                                    <th scope="col">Name (BN)</th>
                                     <th scope="col">Content Type</th>
                                     <th scope="col">Ordering</th>
                                     <th class="text-end" scope="col">Action</th>
@@ -62,6 +63,7 @@
                                 @forelse ($records as $option)
                                     <tr>
                                         <th class="fw-semibold text-break" scope="row">{{ $option->name }}</th>
+                                        <td class="text-break" lang="bn">{{ $option->name_bn ?? '—' }}</td>
                                         <td>{{ $sections[$option->section] }}</td>
                                         <td class="small text-body-secondary">{{ $option->ordering }}</td>
                                         <td>
@@ -73,7 +75,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td class="text-center text-body-secondary py-4" colspan="4">
+                                        <td class="text-center text-body-secondary py-4" colspan="5">
                                             No prescription options match these filters.
                                         </td>
                                     </tr>

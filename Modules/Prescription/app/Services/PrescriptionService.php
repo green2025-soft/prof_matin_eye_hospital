@@ -3,7 +3,6 @@
 namespace Modules\Prescription\Services;
 
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Modules\Core\Models\Account;
@@ -32,21 +31,35 @@ class PrescriptionService
                 throw ValidationException::withMessages(['record' => 'Choose a patient and doctor from the selected branch.']);
             }
 
-            $medicines = $this->medicineRows($values['medicines'] ?? []);
             $values['section_details'] = array_replace(
                 $prescription->section_details ?? [],
                 $values['section_details'] ?? [],
             );
 
-            if (($values['follow_up_interval'] ?? null) !== null) {
-                $followUpDate   = Carbon::createFromFormat('!Y-m-d', $values['prescription_date'], config('app.timezone'));
-                $interval       = (int) $values['follow_up_interval'];
-                $values['follow_up_date'] = $values['follow_up_interval_unit'] === 'months' ? $followUpDate->addMonthsNoOverflow($interval)->toDateString() : $followUpDate->addDays($interval)->toDateString();
+            // Keep older examination fields that the compact pad no longer edits.
+            if (isset($values['examination_details'])) {
+                $values['examination_details'] = array_replace_recursive(
+                    $prescription->examination_details ?? [],
+                    $values['examination_details'],
+                );
             }
 
-            $prescription->fill(Arr::except($values, ['medicines']))->save();
-            $prescription->medicines()->delete();
-            $prescription->medicines()->createMany($medicines);
+            $prescription->fill(Arr::except($values, ['medicines']));
+
+            // An old interval would take precedence over the new date on the printout.
+            if (array_key_exists('follow_up_date', $values) && $prescription->isDirty(['prescription_date', 'follow_up_date'])) {
+                $prescription->follow_up_interval = null;
+                $prescription->follow_up_interval_unit = null;
+            }
+
+            $prescription->save();
+
+            // An empty list clears Rx. A disabled Rx section leaves existing medicines intact.
+            if (isset($values['medicines'])) {
+                $medicines = $this->medicineRows($values['medicines']);
+                $prescription->medicines()->delete();
+                $prescription->medicines()->createMany($medicines);
+            }
 
             return $prescription;
         });
@@ -80,6 +93,8 @@ class PrescriptionService
                 'product_id'    => $product?->id,
                 'medicine_name' => $product?->name ?? trim($input['medicine_name']),
                 'dosage_type'   => $input['dosage_type'] ?? 'other',
+                'administration_route' => $input['administration_route'] ?? null,
+                'directions_bn' => $input['directions_bn'] ?? null,
                 'dose'          => $input['dose'] ?? null,
                 'frequency'     => $input['frequency'] ?? null,
                 'duration'      => $input['duration'] ?? null,

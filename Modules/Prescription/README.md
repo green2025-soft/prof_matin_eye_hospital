@@ -57,7 +57,7 @@ Section enable/disable অনুযায়ী data Controller-এ প্রস্
 | [PrescriptionDoseController](app/Http/Controllers/PrescriptionDoseController.php) | Dose preset-এর standard CRUD delegation |
 | [PrescriptionDose](app/Models/PrescriptionDose.php) | Tenant-wide Dose catalog এবং query contract |
 | [PrescriptionDoseRequest](app/Http/Requests/PrescriptionDoseRequest.php) | Dose নাম validation |
-| [General views](resources/views/prescriptions) | `index`, shared `form`, `show` ও section/Rx modal partials |
+| [General views](resources/views/prescriptions) | `index`, shared `form`, `show` ও inline editor |
 | [Glass views](resources/views/glass-prescriptions) | Glass-এর নিজস্ব `index`, shared `form` ও `show` |
 
 ## কোন table-এ কোন data
@@ -67,7 +67,7 @@ Section enable/disable অনুযায়ী data Controller-এ প্রস্
 | `prescriptions` | General header, Patient/Doctor, clinical text/JSON এবং follow-up |
 | `prescription_medicines` | `prescription_id` অনুযায়ী ordered medicine rows |
 | `glass_prescriptions` | Glass header ও দুই চোখের DV/NV values |
-| `prescription_options` | `section`, `name`, `ordering` অনুযায়ী tenant-wide presets |
+| `prescription_options` | `section`, ইংরেজি `name`, ঐচ্ছিক বাংলা `name_bn` ও `ordering` অনুযায়ী টেন্যান্টের নিজস্ব তালিকা |
 | `prescription_doses` | Prescription medicine-এর tenant-wide dose presets |
 
 General ও Glass branch-scoped; module [BaseModel](app/Models/BaseModel.php) native tenant connection ব্যবহার করে।
@@ -77,14 +77,14 @@ Settings module-এর আলাদা prescription table নেই; Core `Setti
 
 ## General Prescription save হলে
 
-1. [form.blade.php](resources/views/prescriptions/form.blade.php) Patient, Doctor ও date দেখায়; section-গুলো modal-এ edit হয়।
+1. [form.blade.php](resources/views/prescriptions/form.blade.php)-এ বামে ক্লিনিক্যাল তথ্য, ডানে Treatment Plan এবং Rx থাকে।
 2. Controller edit-এর saved medicine এবং সংশ্লিষ্ট Product/Generic/Dosage data প্রস্তুত করে।
-3. Browser-এর editor মূল form-এর field value বদলায়; pad preview সেই value থেকে আপডেট হয়।
+3. প্যাডেই সারি যোগ, সম্পাদনা ও বাদ দেওয়া যায়। ✓ সারি গুটিয়ে দেখায়। Save চাপলে ফর্ম জমা হয়।
    C/C, O/E, Investigations, Diagnosis ও Advice-এ নতুন selection শেষে যোগ হয়, তাই preview ও saved order প্রথমে যোগ করা item আগে দেখায়।
 4. Submit হলে `PrescriptionRequest` বর্তমান settings এবং branch অনুযায়ী payload যাচাই করে।
 5. `PrescriptionService::save()` tenant transaction-এ permission এবং নির্বাচিত Patient/Doctor আবার যাচাই করে।
 6. Catalog-linked medicine-এর নাম Product থেকে নেয়; manual medicine-এর entered name নেয়।
-7. Header save করে medicine rows নতুন submitted ordering অনুযায়ী replace করে; interval থাকলে follow-up date server-এ হিসাব করে।
+7. সরাসরি নির্বাচিত ফলো-আপ তারিখ ও অন্যান্য তথ্য সেভ হয়। ওষুধের সারিগুলো ফর্মের ক্রমে সংরক্ষিত হয়।
 8. View permission থাকলে save-এর পরে General show/print page-এ যায়; failure-এ input ও field errors ফেরত আসে।
 
 General create-এ `?copy=<id>` থাকলে অনুমোদিত source থেকে শুধু Doctor নেওয়া হয়।
@@ -96,25 +96,34 @@ Glass-এর [form](resources/views/glass-prescriptions/form.blade.php) General-
 `GlassPrescriptionRequest` validated values পাঠায় এবং BaseController সরাসরি `GlassPrescription` save করে।
 Right/Left Sphere, Cylinder, Axis, Acuity-এর DV/NV values নিজস্ব table-এ থাকে।
 PD, disclaimer ও lens options settings অনুযায়ী form/request-এ নিয়ন্ত্রিত হয়।
-Glass show একই [print layout](resources/views/prints/layout.blade.php) ব্যবহার করে, content নিজস্ব view-তে থাকে।
+Glass show [print layout](resources/views/prints/layout.blade.php) ব্যবহার করে, content নিজস্ব view-তে থাকে।
 
-## Form ও modal-এর data কোথায় যায়
+## ফর্মের তথ্য কোথায় যায়
 
-মূল form-এর ID হলো `prescription-form`। বাইরে থাকা modal input-এ `form="prescription-form"` থাকায় সেগুলোও ওই form-এর সঙ্গে submit হয়।
+মূল ফর্মের আইডি `prescription-form`। Treatment Plan ও Surgery / OT Advice আলাদা ফিল্ডে থাকে।
 Select2 search এবং suggestion button নিজেরা prescription-এর saved payload নয়।
 
 | Field/name | সংরক্ষিত অর্থ |
 | --- | --- |
 | `patient_id`, `doctor_id`, `prescription_date` | Header identity |
-| `chief_complaints`, `history`, `examination`, `diagnosis`, `investigations`, `advice` | নির্বাচিত নাম বা text |
-| `section_details[section][index]` | Clinical item-এর `name`, `duration`, `duration_unit`, `notes` |
-| `history_details[...]` | Drug, investigation, personal, family ও অন্যান্য history details |
-| `examination_details[...]` | BP, pulse, temperature, height এবং অন্যান্য entered measurements |
-| `medicines[index][...]` | Product/name, dosage type, dose, frequency, duration ও instructions |
-| `follow_up_interval`, `follow_up_interval_unit`, `follow_up_date`, `follow_up_notes` | Follow-up schedule ও notes |
+| `chief_complaints`, `examination`, `diagnosis`, `investigations`, `advice` | নির্বাচিত নাম বা text |
+| `section_details[section][index]` | প্রতিটি আইটেমের `name`, Advice-এর `name_bn` এবং Investigations-এর `eye`। পুরোনো আইটেমের সময়কাল ও নোট সংরক্ষিত থাকে। |
+| `examination_details[...]` | VA, BCVA, IOP ও RBS। `blood_pressure` থেকে systolic ও diastolic আলাদা করা হয়। |
+| `medicines[index][...]` | ওষুধ, ধরন, প্রয়োগপথ, ডোজ, ইউনিট, সময়কাল, বাংলা ডোজ ও নির্দেশনা |
+| `treatment_title`, `treatment_value`, `surgery_advice` | চিকিৎসা পরিকল্পনার শিরোনাম, বিবরণ ও আলাদা অস্ত্রোপচারের পরামর্শ |
+| `follow_up_date` | পরবর্তী ফলো-আপের তারিখ |
+
+পুরোনো প্রেসক্রিপশন এডিট করলে আগের ইতিহাস, অতিরিক্ত মাপ ও ফলো-আপ নোট সংরক্ষিত থাকে। তারিখ পরিবর্তন করলে আগের ফলো-আপের সময়সীমা সরিয়ে দেওয়া হয়।
 
 General prescription save সাধারণ HTML form submission। Preset/medicine-instruction তৈরি আলাদা authorized AJAX operation।
-Medicine/clinical preview-এর Remove button মূল field/row আপডেট করে; শুধু দৃশ্যমান text মুছে রাখে না।
+[Pharmacy Medicine](../Pharmacy/resources/views/products/form.blade.php)-এর Duration, Dosage (EN), Dosage (BN) ও Instruction (BN) নতুন ওষুধ নির্বাচনের সময় একবার কপি হয়।
+`+ Custom Medicine` চাপলে সম্পাদনাযোগ্য Eye Drop সারি খোলে। ওষুধের নাম লিখতে হয়। পুরোনো প্রেসক্রিপশন খুললে আগের ডোজ ও নির্দেশনাই থাকে।
+
+### ডিফল্ট অপশন
+
+টেন্যান্ট মাইগ্রেশনে একবার ৯টি C/C, ২৬টি O/E, ১১টি Dx ও ৫টি Advice যোগ হয়। একই ইংরেজি নামের অপশন থাকলে তার ক্রম ও আগের অনুবাদ রাখা হয়। পরবর্তী সময়ে `/prescription/options` থেকে তালিকা বদলানো যায়। বাংলা ও ইংরেজি দুই নামেই খোঁজা যায়।
+
+O/E এডিটে চোখ ও অংশের নাম আলাদা লেবেলে থাকে। Advice-এর দুই ভাষার লেখা এবং টেস্টের জন্য বাছাই করা চোখ প্রেসক্রিপশনের সঙ্গে সেভ হয়। টেস্টের নাম, ক্যাটাগরি ও এক বা দুই চোখের রেট Hospital-এর তালিকা থেকে আসে। নতুন টেস্টে প্রাথমিকভাবে BE/OU দেখায়। পুরোনো টেস্টে চোখ উল্লেখ না থাকলে সেই ঘর খালি থাকে।
 
 ## Prescription-এর ১৩টি JS ফাইল
 
@@ -123,16 +132,15 @@ Root [app.js](../../resources/js/app.js) থেকে [prescription.js](../../re
 
 | JS ফাইল | দায়িত্ব |
 | --- | --- |
-| [prescription.js](../../resources/js/prescription.js) | Page initialization, history catalogs, follow-up sync, modal tab search ও server error focus |
-| [prescription-medicines.js](../../resources/js/prescription-medicines.js) | Rx search, add/remove, saved rows, dose preset/unit/duration এবং medicine pad preview |
+| [prescription.js](../../resources/js/prescription.js) | ফর্ম চালু করা, ইনলাইন সম্পাদনা ও ভুল ইনপুট দেখানো |
+| [prescription-directions.js](../../resources/js/prescription-directions.js) | পরিচিত ইংরেজি ডোজের বাংলা অনুবাদ এবং হাতে লেখা বাংলা সংরক্ষণ |
+| [prescription-medicines.js](../../resources/js/prescription-medicines.js) | Rx search, add/remove, saved rows, dose preset/unit/duration ও সারি নিশ্চিত করা |
 | [prescription-application-dose.js](../../resources/js/prescription-application-dose.js) | Medicine অনুযায়ী dosage group, Drop/Gel controls ও existing frequency text |
 | [prescription-keyboard.js](../../resources/js/prescription-keyboard.js) | F2/F4/F8, Enter navigation এবং palette keyboard movement |
 | [prescription-instructions.js](../../resources/js/prescription-instructions.js) | Food instruction, instruction search/create, badge ও pending-save state |
 | [prescription-picker.js](../../resources/js/prescription-picker.js) | Clinical preset ও Investigation picker-এর একই selection/search operation |
-| [prescription-clinical-items.js](../../resources/js/prescription-clinical-items.js) | নির্বাচিত clinical item-এর duration/unit/notes row রাখা ও পুনর্বিন্যাস |
-| [prescription-preview.js](../../resources/js/prescription-preview.js) | Clinical/history/examination/follow-up pad preview ও linked removal |
-| [prescription-examination.js](../../resources/js/prescription-examination.js) | Optional examination measurement row expand/collapse |
-| [prescription-header-dropdown.js](../../resources/js/prescription-header-dropdown.js) | Modal header-এর Select2 results search-এর নিচে স্থির রাখা |
+| [prescription-clinical-items.js](../../resources/js/prescription-clinical-items.js) | নির্বাচিত আইটেমের নাম সম্পাদনা ও সারি সরানো |
+| [prescription-examination.js](../../resources/js/prescription-examination.js) | সার্চ থেকে মাপ বেছে ইনপুট দেখানো |
 | [prescription-palette.js](../../resources/js/prescription-palette.js) | Unit picker-এর positioning, trigger keyboard, Escape ও open/close operation |
 | [prescription-print.js](../../resources/js/prescription-print.js) | Patient ID barcode এবং print paper/margin CSS rules প্রয়োগ |
 | [prescription-settings.js](../../resources/js/prescription-settings.js) | General/Glass Custom paper dimensions দেখানো এবং input enable/disable |
@@ -142,14 +150,12 @@ Root [app.js](../../resources/js/app.js) থেকে [prescription.js](../../re
 `prescription.js` form উপস্থিত থাকলে নিচের ক্রমে কাজ করে:
 
 1. `initializePrescriptionPickers()` — clinical ও investigation selection প্রস্তুত করে।
-2. `initializePrescriptionMedicines()` — saved Rx rows, search, previews ও keyboard handlers প্রস্তুত করে।
-3. `initializeHeaderSearches()` — modal search-এর placeholder ঠিক রাখে।
-4. `initializePrescriptionClinicalItems()` — clinical duration/notes rows পুনরুদ্ধার করে।
+2. `initializePrescriptionMedicines()` ওষুধের সারি, সার্চ এবং শর্টকাট প্রস্তুত করে।
+3. `initializeEntries()` মাপ, অস্ত্রোপচারের পরামর্শ ও ফলো-আপ তারিখের বোতামগুলো সক্রিয় করে।
+4. `initializePrescriptionClinicalItems()` — clinical item-এর নাম পুনরুদ্ধার করে।
 5. `initializePrescriptionExamination()` — optional measurement controls bind করে।
-6. `initializePrescriptionPreviews()` — prepared fields থেকে pad preview বানায়।
-7. History catalogs এবং follow-up date/interval synchronization bind হয়।
-8. History/Examination tab অনুযায়ী header search visibility bind হয়।
-9. Dynamic modal datepicker ও modal focus প্রস্তুত হয়; server error থাকলে সংশ্লিষ্ট modal খোলে।
+6. `initializeHeaderSearches()` সার্চের ইঙ্গিত রাখে।
+7. `revealField()` ভুল ইনপুটের সারি খুলে দেখায়।
 
 Print ও Settings scripts নিজের document-ready handler-এ তাদের page-এর controls খুঁজে কাজ করে।
 Medicine-এর search result থেকে row এবং submitted fields তৈরির বিস্তারিত [Medicine JS Lifecycle](MEDICINE-JS-LIFECYCLE.md)-এ আছে।
@@ -165,14 +171,14 @@ Dose preset-এর জন্য Bootstrap dropdown ব্যবহৃত হয়�
 
 | কাজ | Function |
 | --- | --- |
-| Rx modal-এ আগের edit বা validation error focus | `focusOpenedModal`, `closeEditor` |
-| Dose preset বা custom direction | `selectDosePreset`, `selectCustomDose`, `syncFrequencyPicker` |
+| Rx সারি নিশ্চিত করা বা ভুল ইনপুট দেখানো | `confirmMedicine`, `revealField` |
+| Dose preset বা custom direction | `selectDosePreset`, `selectCustomDose`, `initializeFrequency` |
 | Unit, manual medicine name ও dosage group বদলানো | `selectUnit`, `detachRenamedMedicine`, `changeDosageType` |
 | Food/Unit choices-এর একই arrow/Home/End movement | `moveChoiceFocus` |
-| Dose থেকে food/Unit focus | `moveFromFrequency`, `moveFromFood` |
+| ডোজ থেকে Duration, Food থেকে Unit | `moveFromFrequency`, `moveFromFood` |
 | Preset search request ও save result | `transportSearch`, `presetSaved`, `presetFailed` |
 | Instruction save শেষে controls ও focus ফেরানো | `finishInstructionSave` |
-| Optional examination row | `toggleMeasurement` |
+| V/A, IOP, BP ও RBS | `initializePrescriptionExamination` |
 | Print ও custom paper initialization | `initializePrescriptionPrint`, `initializePrescriptionPaperSettings` |
 
 Search-এর latest-response guard, inline save চলাকালীন lock এবং native plugin state প্রয়োজনীয় workflow guard।
@@ -202,15 +208,20 @@ DOM নির্বাচন, পরিবর্তন ও events jQuery-তে�
 Defaults ও validation-এর সংজ্ঞা [config/settings.php](../../config/settings.php)-তে আছে।
 
 - General/Glass আলাদাভাবে enable/disable করা যায়; model-এর `isCrudEnabled()` shared authorization pipeline-এ ব্যবহৃত হয়।
-- General clinical sections এবং Glass PD/disclaimer/lens options-এর visibility controls আলাদা।
+- General ফর্মের বাম পাশের আটটি সেকশন, Treatment Plan ও Rx আলাদাভাবে চালু বা বন্ধ করা যায়। V/A, IOP, BP ও RBS একসঙ্গে একটি সুইচে থাকে। O/E-এর সুইচ আলাদা।
+- General Prescription · Chamber Footer-এ Old Chamber ও New Chamber-এর নাম, ফোন, ঠিকানা ও সময়সূচি এবং একটি ওয়েবসাইট ও ইমেইল রাখা যায়। প্রতিটি সময়সূচি আলাদা লাইনে লিখুন। একই হাসপাতালের সব General Prescription-এ এই তথ্য ব্যবহার হয়। Print Chamber Footer বন্ধ করলে বা Pre-Printed Paper Mode চালু করলে ফুটার লুকানো থাকে।
+- বন্ধ সেকশন ফর্ম ও প্রিন্টে দেখা যায় না। অন্য তথ্য এডিট করলে ওই সেকশনের সংরক্ষিত তথ্য অক্ষত থাকে। History সুইচ পুরোনো প্রেসক্রিপশনের প্রিন্টে প্রযোজ্য।
+- Glass-এর PD, disclaimer ও lens options-এর সুইচ আলাদা।
 - দুইটির A4/A5/Custom paper, header এবং top/right/bottom/left margin আলাদা।
 - Default pattern General-এর `RX-{SEQ:6}` এবং Glass-এর `GL-{SEQ:6}`।
 - [RxNumberService](app/Services/RxNumberService.php) created event-এ নতুন record-এর primary ID থেকে sequence অংশ বসায়; পুরোনো Rx number edit-এ পাল্টায় না।
 - [RxNumberPattern](app/Validation/RxNumberPattern.php) supported sequence/date/branch tokens যাচাই করে।
-- [PrintComposer](app/View/Composers/PrintComposer.php) print geometry প্রস্তুত করে; barcode-এর value Patient ID, নিচে ID caption দেখায় না।
+- [PrintComposer](app/View/Composers/PrintComposer.php) কাগজের মাপ, মার্জিন, লোগো ও প্রতিষ্ঠানের তথ্য দেয়।
+- General প্যাডের [লেআউট](resources/views/prints/consultation.blade.php) ও [বিষয়বস্তু](resources/views/prescriptions/show.blade.php) আলাদা। Glass-এর [লেআউট](resources/views/prints/layout.blade.php) আগের মতোই আছে।
+- Pre-Printed Paper Mode-এ হেডার লুকানো যায়। Save Padding শুধু বর্তমান ব্রাউজারে শাখা, ডাক্তার ও কাগজের মাপ অনুযায়ী মোড ও ফাঁকা জায়গার পরিমাণ রাখে।
+- হাসপাতাল ও অ্যাপয়েন্টমেন্ট দেখার অনুমতি থাকলে Chamber Queue সংশ্লিষ্ট ডাক্তারের অ্যাপয়েন্টমেন্ট তালিকা খোলে। একই শাখা, রোগী, ডাক্তার ও তারিখে একটি অ্যাপয়েন্টমেন্ট মিললে সিরিয়াল দেখায়।
+- Switch to Pad 2 অনুমোদিত প্রেসক্রিপশন থেকে রোগী, ডাক্তার ও তারিখ নিয়ে Glass Rx ফর্ম খোলে। Save চাপলে নতুন রেকর্ড তৈরি হয়।
 
-Print markup-এর জন্য [prints/layout.blade.php](resources/views/prints/layout.blade.php) দেখুন।
-General content [prescriptions/show.blade.php](resources/views/prescriptions/show.blade.php)-তে এবং Glass content নিজস্ব show view-তে আছে।
 Clinical name/duration-এর একই rendering থাকে [clinical-lines](resources/views/prints/clinical-lines.blade.php)-এ;
 [History](resources/views/prints/history.blade.php), [Examination](resources/views/prints/examination.blade.php) ও
 [Follow-up](resources/views/prints/follow-up.blade.php) তাদের নিজস্ব display সামলায়।
@@ -222,13 +233,13 @@ Clinical name/duration-এর একই rendering থাকে [clinical-lines](
 | --- | --- |
 | Rx medicine add/edit/dose flow | `prescription-medicines.js`, `medicine-row.blade.php`, lifecycle guide |
 | Clinical preset selection | `prescription-picker.js`, `picker.blade.php`, `PrescriptionOption` |
-| Clinical duration/notes বা preview | `prescription-clinical-items.js`, `prescription-preview.js` |
+| Clinical item | `prescription-clinical-items.js` |
 | Save/validation বা missing persisted value | সংশ্লিষ্ট Request, General হলে `PrescriptionService` |
 | Header/barcode/signature বা page size | `prints/layout.blade.php`, `PrintComposer`, `prescription-print.js` |
 | Feature visibility/default | `SettingRequest`, `config/settings.php`, সংশ্লিষ্ট form/request |
 | Dashboard/menu | `DashboardController`, `MenuComposer`, [menu partial](resources/views/partials/menu.blade.php) |
 
 নতুন field হলে তার Blade `name`, Request rule, model fillable/cast এবং persistence path একসঙ্গে মিলিয়ে দেখুন।
-Modal field-এ form association, existing record values এবং disabled/hidden input-এর submission আচরণ বজায় রাখুন।
+ফর্মের পুরোনো মান এবং disabled/hidden input-এর submission আচরণ বজায় রাখুন।
 একই operation সত্যিই একই হলে share করুন; resource/type দেখে আলাদা কাজ বেছে নেওয়া generic dispatcher বানাবেন না।
 Database migration browser request-এ চালাবেন না; deployment-এর tenant migration command [DEPLOYMENT.md](../../DEPLOYMENT.md)-তে আছে।

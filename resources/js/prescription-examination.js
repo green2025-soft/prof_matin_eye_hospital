@@ -1,18 +1,16 @@
 import $ from './jquery';
 
-// Expand one optional measurement and focus its first input.
-function toggleMeasurement(event) {
-    const $button = $(event.currentTarget);
-    const $row = $('#' + $.escapeSelector($button.attr('aria-controls')));
-    const expanded = $button.attr('aria-expanded') !== 'true';
-
-    $button.attr('aria-expanded', String(expanded)).toggleClass('active', expanded);
-    $row.prop('hidden', !expanded);
-    if (expanded) $row.find('input').first().trigger('focus');
-}
-
-// Bind the optional measurement buttons once on their own pane.
 export function initializePrescriptionExamination() {
-    $('#examination-general-pane').off('.prescriptionExamination')
-        .on('click.prescriptionExamination', '.prescription-examination-metric-toggle', toggleMeasurement);
+    const $search = $('#measurement-search');
+    $search.select2({
+        width: '100%',
+        placeholder: 'Click or search VA / IOP / BP...',
+        dropdownCssClass: 'rx-measurement-options',
+    });
+    $search.on('select2:select', event => {
+        const key = event.params.data.id;
+        $search.val(null).trigger('change');
+        const $row = $('.rx-measurement[data-key="' + key + '"]');
+        $row.prop('hidden', false).removeClass('is-confirmed').find('input').trigger('focus');
+    });
 }

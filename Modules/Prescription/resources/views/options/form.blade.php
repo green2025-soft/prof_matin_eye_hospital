@@ -20,11 +20,18 @@
         @error('section')<div class="invalid-feedback d-block" id="section-error">{{ $message }}</div>@enderror
     </div>
     <div class="mb-3">
-        <label class="form-label" for="name">Name <span class="text-danger" aria-hidden="true">*</span></label>
+        <label class="form-label" for="name">Name (EN) <span class="text-danger" aria-hidden="true">*</span></label>
         <input class="{{ inputClass('name') }}" id="name" name="name" type="text"
             value="{{ getValue('name', $prescription_option) }}" maxlength="255" autocomplete="off" required
             {{ inputAttrs('name') }}>
         @error('name')<div class="invalid-feedback d-block" id="name-error">{{ $message }}</div>@enderror
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="name_bn">Name (BN) / বাংলা</label>
+        <input class="{{ inputClass('name_bn') }}" id="name_bn" name="name_bn" type="text" lang="bn"
+            value="{{ getValue('name_bn', $prescription_option) }}" maxlength="255" autocomplete="off"
+            {{ inputAttrs('name_bn') }}>
+        @error('name_bn')<div class="invalid-feedback d-block" id="name_bn-error">{{ $message }}</div>@enderror
     </div>
     <div>
         <label class="form-label" for="ordering">Ordering</label>

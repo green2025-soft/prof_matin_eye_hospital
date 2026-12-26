@@ -24,7 +24,7 @@ class PrescriptionServiceProvider extends ServiceProvider
         );
 
         View::composer('core::layouts.app', MenuComposer::class);
-        View::composer('prescription::prints.layout', PrintComposer::class);
+        View::composer(['prescription::prints.layout', 'prescription::prints.consultation'], PrintComposer::class);
 
         Prescription::created(function (Prescription $record) use ($numbers): void {
             $settings = Setting::values('prescription', $record->getConnectionName());

@@ -42,7 +42,9 @@
                         <th scope="col">Date</th>
                         <th scope="col">Patient</th>
                         <th scope="col">Doctor</th>
-                        <th scope="col">Follow-up</th>
+                        @if ($showFollowUp)
+                            <th scope="col">Follow-up</th>
+                        @endif
                         <th class="text-end" scope="col">Action</th>
                     </tr>
                 </thead>
@@ -53,7 +55,9 @@
                             <td class="text-nowrap">{{ $record->prescription_date?->format('d M Y') }}</td>
                             <td><a class="d-block fw-semibold" href="{{ route($routePrefix.'.index', ['filter_patient_id' => $record->patient_id]) }}" title="View patient prescription history">{{ $record->patient?->name }}</a><small class="text-body-secondary">{{ $record->patient?->patient_id }}</small></td>
                             <td>{{ $record->doctor?->name }}</td>
-                            <td>{{ $record->follow_up_date?->format('d M Y') ?? '--' }}</td>
+                            @if ($showFollowUp)
+                                <td>{{ $record->follow_up_date?->format('d M Y') ?? '--' }}</td>
+                            @endif
                             <td>
                                 <div class="d-flex justify-content-end gap-2">
                                     @can('view', $record)
@@ -73,7 +77,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td class="text-center text-body-secondary py-4" colspan="6">No prescriptions match these filters.</td></tr>
+                        <tr><td class="text-center text-body-secondary py-4" colspan="{{ $showFollowUp ? 6 : 5 }}">No prescriptions match these filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>

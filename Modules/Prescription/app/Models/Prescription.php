@@ -13,11 +13,13 @@ use Modules\Prescription\Policies\PrescriptionPolicy;
 #[UsePolicy(PrescriptionPolicy::class)]
 #[Fillable([
     'patient_id', 'doctor_id', 'prescription_date', 'chief_complaints', 'section_details', 'history', 'history_details',
-    'examination', 'examination_details', 'diagnosis', 'investigations', 'advice', 'treatment_title', 'treatment_value',
+    'examination', 'examination_details', 'diagnosis', 'investigations', 'advice', 'surgery_advice', 'treatment_title', 'treatment_value',
     'follow_up_date', 'follow_up_notes', 'follow_up_interval', 'follow_up_interval_unit',
 ])]
 class Prescription extends BaseModel
 {
+    public const INVESTIGATION_EYES = ['BE/OU', 'RE/OD', 'LE/OS', 'N/A'];
+
     protected string $crudPermission = 'prescriptions';
 
     protected bool $branchScoped = true;
@@ -25,7 +27,7 @@ class Prescription extends BaseModel
     protected array $exposed = [
         'id', 'rx_number', 'branch_id', 'patient_id', 'doctor_id', 'prescription_date', 'chief_complaints', 'section_details',
         'history', 'history_details', 'examination', 'examination_details', 'diagnosis', 'investigations',
-        'advice', 'treatment_title', 'treatment_value', 'follow_up_date', 'follow_up_notes', 'follow_up_interval',
+        'advice', 'surgery_advice', 'treatment_title', 'treatment_value', 'follow_up_date', 'follow_up_notes', 'follow_up_interval',
         'follow_up_interval_unit', 'created_at', 'updated_at',
     ];
 
@@ -79,6 +81,6 @@ class Prescription extends BaseModel
 
     public function medicines(): HasMany
     {
-        return $this->hasMany(PrescriptionMedicine::class)->orderBy('id', 'DESC')->orderBy('ordering');
+        return $this->hasMany(PrescriptionMedicine::class)->orderBy('ordering')->orderBy('id');
     }
 }

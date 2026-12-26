@@ -15,6 +15,7 @@ use Modules\Hospital\Models\Doctor;
 use Modules\Hospital\Models\Patient;
 use Modules\Prescription\Http\Requests\GlassPrescriptionRequest;
 use Modules\Prescription\Models\GlassPrescription;
+use Modules\Prescription\Models\Prescription;
 
 class GlassPrescriptionController extends BaseController
 {
@@ -112,7 +113,19 @@ class GlassPrescriptionController extends BaseController
 
     protected function formData(Account $actor, Model $record): array
     {
-        $branchId = max(0, (int) request()->attributes->get('branch_id', 0));
+        $request = request();
+        $branchId = max(0, (int) $request->attributes->get('branch_id', 0));
+        if (! $record->exists && $request->query->has('from_prescription')) {
+            $values = $request->validate(['from_prescription' => ['required', 'integer', 'min:1']]);
+            $source = Prescription::where('branch_id', $branchId)
+                ->findOrFail($values['from_prescription'], ['id', 'branch_id', 'patient_id', 'doctor_id', 'prescription_date']);
+            Gate::forUser($actor)->authorize('view', $source);
+
+            $record->patient_id = $source->patient_id;
+            $record->doctor_id = $source->doctor_id;
+            $record->prescription_date = $source->prescription_date;
+        }
+
         $patientQuery = Patient::where('branch_id', $branchId);
         $doctorQuery = Doctor::where('branch_id', $branchId);
         $doctorLocked = $actor instanceof Doctor;

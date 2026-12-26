@@ -24,6 +24,8 @@ class PrescriptionOptionController extends BaseController
 
     protected bool $inlineForm = true;
 
+    protected array $selectorFields = ['id', 'name', 'name_bn'];
+
     protected array $routeFilters = [
         'section' => 'section',
     ];

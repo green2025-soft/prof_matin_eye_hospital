@@ -45,6 +45,7 @@ class PrintComposer
         $view->with([
             'company' => [
                 'name'          => $company['name'] ?: $branding['app_name'],
+                'tagline'       => $branding['tagline'],
                 'branch_name'   => $branch->is_default ? '' : $branch->name,
                 'address'       => $branch->address ?: $company['address'],
                 'phone'         => $phone ?: $company['phone'],

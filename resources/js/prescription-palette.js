@@ -2,11 +2,11 @@ import $ from './jquery';
 import { createPopper } from '@popperjs/core';
 
 // Manage one reusable dose or unit palette anchored to its active button.
-export function createPrescriptionPalette($modal, $menu, placement = 'bottom-start') {
+export function createPrescriptionPalette($editor, $menu, placement = 'bottom-start') {
     let $trigger = $();
     let position = null;
 
-    // Release the floating position and return the hidden palette to its modal.
+    // Release the floating position and return the hidden palette to its editor.
     function close() {
         if (!position) return;
 
@@ -14,7 +14,7 @@ export function createPrescriptionPalette($modal, $menu, placement = 'bottom-sta
         position = null;
         $trigger.attr('aria-expanded', 'false');
         $trigger = $();
-        $menu.prop('hidden', true).removeClass('show').removeAttr('aria-labelledby').appendTo($modal);
+        $menu.prop('hidden', true).removeClass('show').removeAttr('aria-labelledby').appendTo($editor);
     }
 
     // Place the palette beside the chosen button and keep it inside the viewport.
@@ -49,7 +49,6 @@ export function createPrescriptionPalette($modal, $menu, placement = 'bottom-sta
             event.stopPropagation();
             if (event.key === 'Escape') {
                 if ($menu.hasClass('show')) close();
-                else $modal.modal('hide');
                 return;
             }
 

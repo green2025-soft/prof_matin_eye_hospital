@@ -25,10 +25,26 @@ class SettingController extends BaseController
         $setting = Setting::where('group', 'prescription')->firstOrFail();
 
         $data = [
-            'pageTitle'     => $this->title,
-            'setting'       => $setting,
-            'values'        => $setting->publicValues(),
-            'canUpdate'     => Gate::forUser($request->user('web'))->allows('update', $setting),
+            'pageTitle' => $this->title,
+            'setting' => $setting,
+            'values' => $setting->publicValues(),
+            'canUpdate' => Gate::forUser($request->user('web'))->allows('update', $setting),
+            'generalSwitches' => [
+                'general_enabled' => 'Enable General Prescription',
+                'general_header_enabled' => 'Print Hospital Header',
+                'general_measurements_enabled' => 'V/A, IOP, BP & RBS',
+                'general_chief_complaints_enabled' => 'C/C (Chief Complaints)',
+                'general_examination_enabled' => 'O/E (Ocular Findings)',
+                'general_diagnosis_enabled' => 'Dx (Diagnosis)',
+                'general_investigations_enabled' => 'Investigations / Tests',
+                'general_advice_enabled' => 'Advice / পরামর্শ',
+                'general_surgery_advice_enabled' => 'Surgery / OT Advice (Optional)',
+                'general_follow_up_enabled' => 'Next Follow-up Date',
+                'general_treatment_plan_enabled' => 'Treatment Plan (Title / Value)',
+                'general_medicines_enabled' => 'Rx (Medicines)',
+                'general_history_enabled' => 'History (older prescriptions)',
+                'general_chambers_enabled' => 'Print Chamber Footer',
+            ],
         ];
 
         return view('prescription::settings.index', $data);

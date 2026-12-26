@@ -1,8 +1,5 @@
 import $ from './jquery';
-import { prescriptionHeaderDropdown } from './prescription-header-dropdown';
 import { createEmptySearchGuard } from './select2-empty-search';
-
-const pickerSelector = '.app-prescription-picker';
 
 // Compare names without leading spaces or letter-case differences.
 function itemKey(name) {
@@ -36,10 +33,9 @@ function setSearchTerm(state, term) {
     updateCreateButton(state);
 }
 
-// Mirror the textarea selection in Select2, suggestion chips and result checkmarks.
+// Mirror the submitted names in Select2.
 function syncSelection(state) {
     const names = selectedNames(state);
-    const selected = new Set(names.map(itemKey));
     const nativeNames = new Set(state.$search.find('option').map(function () {
         return $(this).val();
     }).get());
@@ -51,27 +47,17 @@ function syncSelection(state) {
         }
     }
     state.$search.val(names).trigger('change.select2');
-    state.$options.children('button').each(function () {
-        const $button = $(this);
-        $button.attr('aria-pressed', String(selected.has(itemKey($button.data('name')))));
-    });
-    state.$search.data('select2').$dropdown.find('.prescription-option-check').each(function () {
-        const $checkbox = $(this);
-        const checked = selected.has(itemKey($checkbox.data('name')));
-        $checkbox.toggleClass('is-checked', checked);
-        $checkbox.closest('.select2-results__option')
-            .toggleClass('select2-results__option--selected', checked).attr('aria-selected', String(checked));
-    });
 }
 
 // Write the submitted names and clear previous picker feedback.
-function writeSelection(state, names) {
+function writeSelection(state, names, option) {
     showError(state);
-    state.$value.val(names.join('\n')).trigger('change');
+    state.$value.val(names.join('\n')).trigger('change', [option]);
 }
 
-// Add one new name after existing selections to keep previews in ascending entry order.
-function selectName(state, name) {
+// Add one new name after existing selections to preserve entry order.
+function selectName(state, option) {
+    const name = option.name || option.text;
     const names = selectedNames(state);
     const key = itemKey(name);
     if (names.some(selected => itemKey(selected) === key)) {
@@ -79,7 +65,7 @@ function selectName(state, name) {
         return;
     }
 
-    writeSelection(state, [...names, name]);
+    writeSelection(state, [...names, name], option);
 }
 
 // Remove a selected name while preserving the order of the remaining items.
@@ -87,24 +73,6 @@ function removeName(state, name) {
     const key = itemKey(name);
     const remaining = selectedNames(state).filter(selected => itemKey(selected) !== key);
     writeSelection(state, remaining);
-}
-
-// Rebuild the suggestion chips and retain the user's scroll position.
-function renderGrid(state) {
-    const selected = new Set(selectedNames(state).map(itemKey));
-    const scrollTop = state.$options.scrollTop();
-    state.$options.empty();
-
-    for (const name of state.options.values()) {
-        $('<button>', {
-            type: 'button',
-            class: 'app-prescription-picker-chip',
-            text: name,
-            'aria-pressed': String(selected.has(itemKey(name))),
-        }).data('name', name).appendTo(state.$options);
-    }
-    if (!state.options.size) state.$options.text('No items found. Search or type a name to add it.');
-    state.$options.scrollTop(scrollTop);
 }
 
 // Reuse a cached catalog page or request it from the existing selector route.
@@ -129,51 +97,29 @@ function fetchOptions(state, search, page) {
     });
 }
 
-// Load one suggestion page; ignore responses superseded by another request.
-function loadGrid(state, page = 1) {
-    if (!state.$picker.is(':visible') || state.gridRequest) return;
-
-    state.$options.attr('aria-busy', 'true');
-    if (page === 1) state.$options.text('Loading items...');
-
-    const request = fetchOptions(state, '', page);
-    state.gridRequest = request;
-    request.done(data => {
-        if (state.gridRequest !== request) return;
-
-        for (const option of data.results) state.options.set(itemKey(option.name), option.name);
-        state.page = page;
-        state.loaded = true;
-        state.more = Boolean(data.pagination?.more);
-        renderGrid(state);
-    }).fail((xhr, status) => {
-        if (state.gridRequest !== request || status === 'abort') return;
-
-        if (page === 1) state.$options.text('Items could not be loaded. Reopen this section to try again.');
-        window.showToast('Items could not be loaded. Please try again.', 'error');
-    }).always(() => {
-        if (state.gridRequest !== request) return;
-
-        state.gridRequest = null;
-        state.$options.attr('aria-busy', 'false');
-        if (state.page === page) state.$options.trigger('scroll');
-    });
+function optionResult(option) {
+    return $('<strong>').text([option.name, option.name_bn].filter(Boolean).join(' — '));
 }
 
-// Build an escaped search result with its current selection checkmark.
-function optionResult(state, option) {
-    if (option.loading) return option.text;
+function complaintResult(option) {
+    return $('<strong>').text([option.name_bn, option.name].filter(Boolean).join(' — '));
+}
 
-    const name = option.name || option.text;
-    const key = itemKey(name);
-    const selected = selectedNames(state).some(value => itemKey(value) === key);
-    const $checkbox = $('<span>', {
-        class: 'prescription-option-check',
-        'aria-hidden': 'true',
-    }).data('name', name).toggleClass('is-checked', selected);
+function twoColumns(name, description) {
+    return $('<span class="rx-option-columns">').append(
+        $('<strong>').text(name),
+        $('<small>').text(description),
+    );
+}
 
-    return $('<span>', { class: 'app-prescription-option-result' })
-        .append($checkbox, $('<span>', { text: name }));
+function adviceResult(option) {
+    return twoColumns(option.name, option.name_bn);
+}
+
+function investigationResult(option) {
+    const rate = value => String(value).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+    const prices = '1 Eye: ' + rate(option.single_rate) + ' / Both: ' + rate(option.both_rate) + ' BDT';
+    return twoColumns(option.name, [option.category?.name, prices].filter(Boolean).join(' • '));
 }
 
 // Follow typing in both Select2 search fields without adding duplicate handlers.
@@ -208,13 +154,12 @@ function initializeSearch(state) {
     state.$search.on('prescription:searchEligibility', () => updateCreateButton(state));
     state.$search.select2({
         width: '100%',
-        placeholder: 'Search / Add item...',
-        dropdownParent: state.$search.closest('.app-prescription-picker-search'),
-        dropdownAdapter: prescriptionHeaderDropdown(),
+        placeholder: state.$search.attr('data-placeholder'),
         tags: true,
-        closeOnSelect: false,
+        closeOnSelect: true,
         maximumInputLength: 255,
-        templateResult: option => optionResult(state, option),
+        dropdownCssClass: 'rx-clinical-results',
+        templateResult: option => option.loading || option.newTag ? option.text : state.renderOption(option),
         // Allow a typed name only after this exact search returned no matches.
         createTag(params) {
             const name = String(params.term || '').trim();
@@ -239,8 +184,8 @@ function initializeSearch(state) {
                 // Select2 4.1's AJAX normalization needs the adapter context preserved.
                 return {
                     results: data.results.map(option => this._normalizeItem({
+                        ...option,
                         id: option.name,
-                        name: option.name,
                         text: option.name,
                     })),
                     pagination: data.pagination,
@@ -250,7 +195,7 @@ function initializeSearch(state) {
     });
     state.$search.on('select2:open.prescriptionPicker', () => bindSearchField(state))
         .on('select2:select.prescriptionPicker', event => {
-            selectName(state, event.params.data.name || event.params.data.text);
+            selectName(state, event.params.data);
             setSearchTerm(state, '');
         })
         .on('select2:unselect.prescriptionPicker', event => {
@@ -264,9 +209,7 @@ function initializeSearch(state) {
 function presetSaved(state, option) {
     state.cache.clear();
     state.knownNames.add(itemKey(option.name));
-    state.options.set(itemKey(option.name), option.name);
-    selectName(state, option.name);
-    renderGrid(state);
+    selectName(state, option);
     state.$search.select2('close');
     state.$search.data('select2').$container.find('.select2-search__field').val('');
     setSearchTerm(state, '');
@@ -320,80 +263,38 @@ function savePreset($button) {
         });
 }
 
-// Initialize one picker and attach its chip and incremental-loading events.
-function initializePicker($picker) {
-    if ($picker.data('prescriptionPicker')) return;
+// Keep the search selection in sync with the submitted names.
+function initializePicker($picker, renderOption) {
+    if (!$picker.length || $picker.data('prescriptionPicker')) return;
 
     const target = '#' + $picker.attr('id');
     const state = {
         $picker,
+        renderOption,
         $value: $picker.find('.prescription-picker-value'),
         $search: $($picker.attr('data-search')),
         $create: $('.prescription-preset-save[data-picker="' + target + '"]'),
-        $options: $picker.find('.app-prescription-picker-options'),
         $error: $picker.find('.prescription-picker-error'),
-        options: new Map(),
         knownNames: new Set(),
         cache: new Map(),
-        gridRequest: null,
         searchRequest: null,
-        loaded: false,
-        more: false,
-        page: 0,
         term: '',
     };
     $picker.data('prescriptionPicker', state);
     initializeSearch(state);
     state.$value.on('change.prescriptionPicker', () => syncSelection(state));
-    state.$options.on('click.prescriptionPicker', 'button', function () {
-        const $button = $(this);
-        const name = $button.data('name');
-        if ($button.attr('aria-pressed') === 'true') removeName(state, name);
-        else selectName(state, name);
-    });
-    state.$options.on('scroll.prescriptionPicker', () => {
-        const remaining = state.$options.prop('scrollHeight')
-            - state.$options.scrollTop() - state.$options.innerHeight();
-        if (state.more && remaining <= 30) loadGrid(state, state.page + 1);
-    });
     updateCreateButton(state);
     syncSelection(state);
 }
 
-// Load newly visible pickers, or continue paging an already loaded picker.
-function loadVisiblePickers($container) {
-    $container.find(pickerSelector).addBack(pickerSelector).filter(':visible').each(function () {
-        const state = $(this).data('prescriptionPicker');
-        if (!state) return;
-        if (!state.loaded) loadGrid(state);
-        else state.$options.trigger('scroll');
+export function initializePrescriptionPickers() {
+    initializePicker($('#chief_complaints-picker'), complaintResult);
+    $('#examination-picker, #diagnosis-picker').each(function () {
+        initializePicker($(this), optionResult);
     });
-}
-
-// Initialize clinical pickers and coordinate their modal, tab and Create events.
-export function initializePrescriptionPickers(root = document) {
-    $(root).find(pickerSelector).addBack(pickerSelector).each(function () {
-        initializePicker($(this));
+    initializePicker($('#advice-picker'), adviceResult);
+    initializePicker($('#investigations-picker'), investigationResult);
+    $('.prescription-preset-save').on('click', function () {
+        savePreset($(this));
     });
-
-    $(document).off('.prescriptionPickers')
-        .on('shown.bs.modal.prescriptionPickers', '.modal', function () {
-            loadVisiblePickers($(this));
-        })
-        .on('shown.bs.tab.prescriptionPickers', '[data-bs-toggle="tab"], [data-bs-toggle="pill"]', function () {
-            loadVisiblePickers($($(this).attr('data-bs-target')));
-        })
-        .on('hidden.bs.modal.prescriptionPickers', '.modal', function () {
-            $(this).find(pickerSelector).each(function () {
-                const state = $(this).data('prescriptionPicker');
-                if (!state) return;
-
-                state.$search.select2('close');
-                state.gridRequest?.abort();
-                state.searchRequest?.abort();
-            });
-        })
-        .on('click.prescriptionPickers', '.prescription-preset-save', function () {
-            savePreset($(this));
-        });
 }

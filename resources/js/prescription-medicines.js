@@ -1,11 +1,10 @@
 import $ from './jquery';
-import { prescriptionHeaderDropdown } from './prescription-header-dropdown';
 import { initializePrescriptionKeyboard } from './prescription-keyboard';
 import { initializePrescriptionInstructions } from './prescription-instructions';
+import { banglaDosage, initializeMedicineDirections } from './prescription-directions';
 import { createPrescriptionPalette } from './prescription-palette';
 import { createEmptySearchGuard } from './select2-empty-search';
 import {
-    firstPrescriptionDoseControl,
     initializePrescriptionDosage,
     updatePrescriptionDoseType,
 } from './prescription-application-dose';
@@ -14,35 +13,7 @@ import {
 function refreshUnitToggle($row) {
     const value = String($row.find('[name$="[dose]"]').val() || '');
     $row.find('.prescription-unit-toggle').val(value);
-    $row.find('.prescription-unit-label').text(value || 'select');
-}
-
-// Show structured duration labels in the pad without changing saved text.
-function previewDuration($row, duration) {
-    const unit = $row.find('.prescription-duration-unit').val();
-    if (!duration || unit === 'custom') return duration;
-
-    const unitLabel = $row.find('.prescription-duration-unit option:selected').text();
-    if (unit === 'continue') return unitLabel;
-
-    const count = $row.find('.prescription-duration-count').val();
-    return count ? count + ' ' + unitLabel : duration;
-}
-
-// Refresh one medicine summary from its current row fields.
-function updatePreview($row) {
-    const $item = $row.data('preview');
-    const name = $row.find('[name$="[medicine_name]"]').val();
-    const dose = $row.find('[name$="[dose]"]').val();
-    const frequency = String($row.find('[name$="[frequency]"]').val() || '').replace(/\s*\+\s*/g, ' + ');
-    const duration = $row.find('[name$="[duration]"]').val();
-    const instructions = $row.find('[name$="[instructions]"]').val();
-    const directions = [frequency, dose, instructions, previewDuration($row, duration)].filter(Boolean).join(' ');
-
-    $item.find('.app-prescription-rx-preview-title').text(name).attr('aria-label', 'Edit medicine: ' + name);
-    $item.find('.prescription-medicine-preview-generic')
-        .text($row.find('.prescription-medicine-generic').text());
-    $item.find('.prescription-medicine-directions').text(directions);
+    $row.find('.prescription-unit-label').text(value || 'Unit');
 }
 
 // Show the count or custom text required by the selected duration mode.
@@ -50,7 +21,6 @@ function displayDurationMode($row, unit) {
     const custom = unit === 'custom';
     const hideCount = custom || unit === 'continue';
     $row.find('.prescription-duration-count').prop('hidden', hideCount).prop('disabled', hideCount);
-    $row.find('.prescription-duration-value').prop('hidden', !custom);
 }
 
 // Restore known saved duration formats and leave unmatched legacy text in Custom.
@@ -75,10 +45,10 @@ function initializeDuration($row) {
 
     $row.find('.prescription-duration-unit').val(unit);
     displayDurationMode($row, unit);
-    if (structured) $row.find('.prescription-duration-count').val(interval[1]);
+    $row.find('.prescription-duration-count').val(structured ? interval[1] : '');
 }
 
-// Write the selected duration into the existing field used by save and preview.
+// Write the selected duration into the existing field used by submission.
 function updateDuration($row) {
     const unit = $row.find('.prescription-duration-unit').val();
     const custom = unit === 'custom';
@@ -92,17 +62,17 @@ function updateDuration($row) {
     $row.find('.prescription-duration-value').val(duration).trigger('input');
 }
 
-// Connect medicine search, Rx rows, pad previews and the dose/unit controls.
+// Connect medicine search, Rx rows, the dose/unit controls.
 export function initializePrescriptionMedicines() {
-    const $modal = $('#prescription-rx-modal');
+    const $editor = $('#prescription-rx-section');
+    if (!$editor.length) return;
+
     const $search = $('#prescription-medicine-search');
     const $rows = $('#prescription-medicines');
-    const $preview = $('#prescription-medicine-preview');
-    const $suggestions = $('#prescription-rx-options');
     const $template = $('#prescription-medicine-template');
     const $unitPalette = $('#prescription-unit-palette');
-    const unitPalette = createPrescriptionPalette($modal, $unitPalette, 'bottom');
-    const instructions = initializePrescriptionInstructions($modal, $rows);
+    const unitPalette = createPrescriptionPalette($editor, $unitPalette, 'bottom');
+    const instructions = initializePrescriptionInstructions($rows);
     const medicineSearch = createEmptySearchGuard($search);
     const unitNames = new Set($unitPalette.find('.prescription-unit-choice').map(function () {
         return $(this).val();
@@ -110,51 +80,25 @@ export function initializePrescriptionMedicines() {
     const unitButtons = new Map();
     const rowsByChoice = new Map();
     const optionsByChoice = new Map();
-    const suggestionButtons = new Map();
-    const savedOrderings = $rows.children().map(function () {
-        const ordering = $(this).attr('data-ordering');
-        return ordering === undefined || ordering === '' ? null : Number(ordering);
-    }).get().filter(Number.isFinite);
-    const maxSavedOrdering = savedOrderings.length ? Math.max(...savedOrderings) : -1;
     let nextIndex = 0;
-    let nextPreviewOrder = maxSavedOrdering + 1;
-    let $focusAfterOpen = $();
     let $activeUnit = $();
     let unitOptionsRequest = null;
     let unitOptionsLoaded = false;
 
-    // Update the pad count and empty-state message after a row changes.
-    function updateCount() {
-        const count = $rows.children('.prescription-medicine-row').length;
-        $('#prescription-medicine-count').text(count + (count === 1 ? ' Medicine' : ' Medicine'));
-        $('#prescription-medicine-empty').prop('hidden', count > 0);
-    }
-
-    // Keep a suggestion chip aligned with its selected medicine rows.
-    function updateSuggestion(choiceId) {
-        const $button = suggestionButtons.get(choiceId);
-        if (!$button) return;
-
-        const selected = rowsByChoice.has(choiceId);
-        $button.toggleClass('active', selected).attr('aria-pressed', String(selected));
-    }
-
-    // Mark a medicine selected in the search list and suggestion chips.
+    // Mark a medicine selected in the search list and search results.
     function selectChoice(choiceId) {
         const selected = $search.val() || [];
         if (!selected.includes(choiceId)) {
             $search.val([...selected, choiceId]).trigger('change.select2');
         }
         syncSearchChecks();
-        updateSuggestion(choiceId);
     }
 
-    // Remove a medicine selection from the search list and suggestion chips.
+    // Remove a medicine selection from the search list and search results.
     function deselectChoice(choiceId) {
         const selected = ($search.val() || []).filter(value => value !== choiceId);
         $search.val(selected).trigger('change.select2');
         syncSearchChecks();
-        updateSuggestion(choiceId);
     }
 
     // Update the open search results without rebuilding the medicine rows.
@@ -199,43 +143,6 @@ export function initializePrescriptionMedicines() {
             rowsByChoice.delete(choiceId);
             deselectChoice(choiceId);
         }
-    }
-
-    // Focus an Rx field immediately or after its modal opens.
-    function focusMedicineInput($input) {
-        if (!$input.length) return;
-
-        $focusAfterOpen = $input;
-        if ($modal.hasClass('show')) {
-            $focusAfterOpen.trigger('focus');
-            $focusAfterOpen = $();
-        } else {
-            $modal.modal('show');
-        }
-    }
-
-    // Create the pad summary and connect its edit/remove buttons to this row.
-    function attachPreview($row) {
-        const $item = $('<li class="d-flex align-items-end justify-content-between">');
-        const $content = $('<div>').appendTo($item);
-        $('<button type="button" class="app-prescription-rx-preview-title">')
-            .on('click.prescription', () => focusMedicineInput(firstPrescriptionDoseControl($row))).appendTo($content);
-        $('<small class="d-block text-body-secondary prescription-medicine-preview-generic">').appendTo($content);
-        $('<p class="prescription-medicine-directions">').appendTo($content);
-        $('<button type="button" class="app-prescription-rx-preview-remove" aria-label="Remove medicine">')
-            .addClass('flex-shrink-0 p-0 border-0 bg-transparent')
-            .append('<i class="fa-solid fa-xmark" aria-hidden="true"></i>')
-            .on('click.prescription', () => removeRow($row)).appendTo($item);
-
-        $row.data('preview', $item);
-        const previewOrder = Number($row.data('previewOrder'));
-        $item.data('previewOrder', previewOrder);
-        const $nextPreview = $preview.children().filter(function () {
-            return Number($(this).data('previewOrder')) > previewOrder;
-        }).first();
-        if ($nextPreview.length) $item.insertBefore($nextPreview);
-        else $preview.append($item);
-        updatePreview($row);
     }
 
     // Close the unit choices and clear their active row control.
@@ -326,36 +233,24 @@ export function initializePrescriptionMedicines() {
         }
     }
 
-    function syncFrequencyPicker($row) {
-        initializeFrequency($row);
-    }
-
-    // Open the Rx modal at the field rejected by native form validation.
-    function showInvalidMedicine(event) {
-        event.preventDefault();
-        focusMedicineInput($(event.currentTarget));
-    }
-
-    // Connect a row to its editors, catalog selection and pad preview.
     function attachRow($row, medicine) {
         const generic = medicine.category?.name || '';
 
+        initializeMedicineDirections($row);
         initializeFrequency($row);
         initializeDuration($row);
         refreshUnitToggle($row);
         instructions.initializeRow($row);
         initializePrescriptionDosage($row, medicine);
-        registerChoice($row, medicine);
-        $row.find('.prescription-medicine-generic').text(generic).prop('hidden', !generic);
-        attachPreview($row);
-        $row.find(':input').on('invalid.prescription', showInvalidMedicine);
+        if (medicine.id) registerChoice($row, medicine);
+        $row.find('.prescription-medicine-generic').text(generic);
     }
 
     // Reuse a selected medicine row or prepend a new row from the Blade template.
     function addMedicine(medicine) {
         const choiceId = String(medicine.id);
         const $existing = rowsByChoice.get(choiceId);
-        if ($existing?.length) return $existing.first();
+        if ($existing?.length) return $existing.first().removeClass('is-confirmed');
 
         if ($rows.children('.prescription-medicine-row').length >= 100) {
             window.showToast('A prescription can contain up to 100 medicines.', 'warning');
@@ -364,24 +259,26 @@ export function initializePrescriptionMedicines() {
         }
 
         const $row = $($template.html().replaceAll('__INDEX__', String(nextIndex++)));
-        $row.data('previewOrder', nextPreviewOrder++);
         $row.find('[name$="[product_id]"]').val(medicine.manual ? '' : medicine.id);
-        $row.find('[name$="[medicine_name]"]').val(medicine.name || medicine.text);
+        $row.find('[name$="[medicine_name]"]').val(medicine.name || medicine.text || '');
+        // Defaults are copied once. Editing an existing prescription keeps its own directions.
+        $row.find('[name$="[administration_route]"]').val(medicine.administration_route || '');
+        $row.find('[name$="[frequency]"]').val(medicine.dosage_en || '');
+        $row.find('[name$="[duration]"]').val(medicine.duration || '');
+        $row.find('[name$="[directions_bn]"]').val(medicine.dosage_bn || '');
+        $row.find('[name$="[instructions]"]').val(medicine.instruction_bn || '');
         $rows.prepend($row);
         attachRow($row, medicine);
-        updateCount();
         return $row;
     }
 
-    // Remove a row, its widgets and summary after pending instruction saves finish.
+    // Remove a row, its widgets after pending instruction saves finish.
     function removeRow($row) {
         if (!instructions.canRemoveRow($row)) return;
         closeUnitPalette();
         $row.find('.select2-hidden-accessible').each(function () { $(this).select2('destroy'); });
         detachChoice($row);
-        $row.data('preview').remove();
         $row.remove();
-        updateCount();
     }
 
     // Remove rows for an unselected search choice, keeping any rows still being saved.
@@ -391,73 +288,21 @@ export function initializePrescriptionMedicines() {
         if (rowsByChoice.has(choiceId)) selectChoice(choiceId);
     }
 
-    // Show matching medicines as chips that add, focus or remove their rows.
-    function renderSuggestions(medicines) {
-        $suggestions.empty();
-        suggestionButtons.clear();
-        medicines.forEach(medicine => {
-            const choiceId = String(medicine.id);
-            const $button = $('<button type="button" class="app-prescription-rx-chip">')
-                .text(medicine.name).on('click.prescription', () => {
-                    if (rowsByChoice.has(choiceId)) {
-                        removeChoice(choiceId);
-                    } else {
-                        const $row = addMedicine(medicine);
-                        focusMedicineInput(firstPrescriptionDoseControl($row));
-                    }
-                }).appendTo($suggestions);
-            suggestionButtons.set(choiceId, $button);
-            updateSuggestion(choiceId);
-        });
-        if (!medicines.length) {
-            $('<p class="small text-body-secondary mb-0">')
-                .text('No medicines found. Type a name to add.').appendTo($suggestions);
-        }
-    }
-
     // Build an escaped medicine search result with its generic and catalog details.
     function medicineResult(medicine) {
         if (!medicine.id) return medicine.text;
 
         const $result = $('<div class="app-prescription-rx-result">').data('choiceId', String(medicine.id));
-        $('<span class="prescription-medicine-result-check" aria-hidden="true">').appendTo($result);
-        const $description = $('<span>').appendTo($result);
-        $('<strong>').text(medicine.name || medicine.text).appendTo($description);
-        const details = [
-            medicine.category?.name,
-            medicine.dosage?.name,
-            medicine.supplier?.name,
-            medicine.code,
-        ].filter(Boolean).join(' / ');
-        if (details) $('<small>').text(details).appendTo($description);
+        const name = medicine.name || medicine.text;
+        const title = [medicine.dosage?.name, name].filter(Boolean).join(': ');
+        const generic = medicine.category?.name;
+        $('<strong>').text(generic ? title + ' (' + generic + ')' : title).appendTo($result);
+
+        const dosage = medicine.dosage_bn || banglaDosage(medicine.dosage_en) || medicine.dosage_en;
+        const details = [dosage, medicine.duration, medicine.instruction_bn]
+            .filter(Boolean).join(' · ') || [medicine.supplier?.name, medicine.code].filter(Boolean).join(' · ');
+        if (details) $('<small>').text(details).appendTo($result);
         return $result;
-    }
-
-    // Resume an explicit edit, then prefer server errors before the medicine search.
-    function focusOpenedModal() {
-        if ($focusAfterOpen.length) {
-            $focusAfterOpen.trigger('focus');
-            $focusAfterOpen = $();
-            return;
-        }
-
-        const $invalidRow = $rows.children('.prescription-medicine-row').has('.is-invalid, .invalid-feedback').first();
-        const $invalidSelect = $invalidRow.find('select.is-invalid').first();
-        if ($invalidSelect.length) {
-            $invalidSelect.select2('open');
-            return;
-        }
-        const $invalidInput = $invalidRow.find('.is-invalid:visible').first();
-        if ($invalidInput.length) {
-            $invalidInput.trigger('focus');
-            return;
-        }
-        const $error = $modal.find('.invalid-feedback').first();
-        if ($error.length) {
-            $error.attr('tabindex', '-1').trigger('focus');
-            return;
-        }
-        $search.select2('open');
     }
 
     // Close floating controls together before search opens or the editor closes.
@@ -466,13 +311,7 @@ export function initializePrescriptionMedicines() {
         closeUnitPalette();
     }
 
-    // Keep the editor open until an inline instruction save finishes.
-    function closeEditor(event) {
-        instructions.preventWhileSaving(event);
-        if (!event.isDefaultPrevented()) closeMedicineControls($modal.find('select.select2-hidden-accessible'));
-    }
-
-    // Copy a saved dose into the field shown in the prescription preview.
+    // Copy a saved dose into the field on the medicine row.
     function selectDosePreset(event) {
         const $button = $(event.currentTarget);
         const $row = $button.closest('.prescription-medicine-row');
@@ -515,16 +354,55 @@ export function initializePrescriptionMedicines() {
         updatePrescriptionDoseType($row);
     }
 
+    function confirmMedicine($row) {
+        if (!instructions.canRemoveRow($row)) return;
+        const invalid = $row.find(':invalid').first().get(0);
+        if (invalid) {
+            $(invalid).parents('details').prop('open', true);
+            invalid.reportValidity();
+            return;
+        }
+        const value = field => String($row.find('[name$="[' + field + ']"]').val() || '').trim();
+        const type = $row.find('.prescription-dosage-type option:selected').text();
+        const generic = $row.find('.prescription-medicine-generic').text().trim();
+        const title = [type && '[' + type + ']', value('medicine_name'), generic && '(' + generic + ')'];
+        const route = value('administration_route');
+        const unit = value('dose');
+        const dose = [value('frequency'), unit && unit + ' করে'].filter(Boolean).join(' ');
+        let duration = value('duration');
+        if (/^\d+\s+(?:days?|weeks?|months?|years?)$/i.test(duration)) duration = 'For ' + duration;
+        const $summary = $row.find('.rx-medicine-summary');
+        $summary.find('.rx-medicine-name').text(title.filter(Boolean).join(' '));
+        $summary.find('.rx-medicine-route').text(route && ' — ' + route);
+        $summary.find('.rx-medicine-schedule').text([dose, duration].filter(Boolean).join(' • '));
+        $summary.find('[lang="bn"]').text([value('directions_bn'), value('instructions')].filter(Boolean).join(' — '));
+        $row.find('details').prop('open', false);
+        $row.addClass('is-confirmed');
+    }
+
+    $('#custom-medicine').on('click', () => {
+        const $row = addMedicine({
+            manual: true,
+            name: '',
+            dosage: { name: 'Eye Drop' },
+            administration_route: 'BE/OU',
+            dosage_en: '1 drop 4 times daily',
+            duration: '7 days',
+            instruction_bn: 'চোখ পরিষ্কার করে ফোঁটা দিন',
+        });
+        $row.find('[name$="[medicine_name]"]').trigger('focus');
+    });
+    $rows.on('click', '.rx-confirm', function () {
+        confirmMedicine($(this).closest('.prescription-medicine-row'));
+    });
+    $rows.on('click', '.rx-edit', function () {
+        $(this).closest('.prescription-medicine-row').removeClass('is-confirmed')
+            .find('[name$="[medicine_name]"]').trigger('focus');
+    });
+
     // Restore saved rows before connecting the shared medicine search.
     $rows.children('.prescription-medicine-row').each(function () {
         const $row = $(this);
-        const ordering = $row.attr('data-ordering');
-        const medicineIndex = Number($row.attr('data-medicine-index'));
-        const previewOrder = ordering !== undefined && ordering !== ''
-            ? maxSavedOrdering - Number(ordering)
-            : medicineIndex;
-        $row.data('previewOrder', Number.isFinite(previewOrder) ? previewOrder : nextPreviewOrder);
-        nextPreviewOrder = Math.max(nextPreviewOrder, Number($row.data('previewOrder')) + 1);
         const name = $row.find('[name$="[medicine_name]"]').attr('name');
         const index = name.match(/^medicines\[(\d+)\]/);
         if (index) nextIndex = Math.max(nextIndex, Number(index[1]) + 1);
@@ -537,18 +415,17 @@ export function initializePrescriptionMedicines() {
             manual: !productId,
             category: { name: $row.find('.prescription-medicine-generic').text().trim() },
         });
+        if (medicineName && !$row.find('.is-invalid, .invalid-feedback.d-block').length) confirmMedicine($row);
     });
-    updateCount();
 
     $search.select2({
         width: '100%',
-        dropdownParent: $search.closest('.app-prescription-rx-search'),
-        dropdownAdapter: prescriptionHeaderDropdown(),
-        placeholder: 'Search / Add Item...',
-        closeOnSelect: false,
+        placeholder: 'Click or search medicine (Brand / Generic)...',
+        closeOnSelect: true,
         tags: true,
         minimumInputLength: 0,
         maximumInputLength: 255,
+        dropdownCssClass: 'rx-medicine-results',
         templateResult: medicineResult,
         templateSelection: medicine => medicine.name || medicine.text,
         // Offer a typed medicine only after the current search finishes with no matches.
@@ -567,12 +444,11 @@ export function initializePrescriptionMedicines() {
                 medicineSearch.begin(params);
                 return { search: String(params.term || '').trim().slice(0, 80), page: params.page || 1 };
             },
-            // Refresh suggestions from the current response and retain catalog pagination.
+            // Ignore stale responses and retain catalog pagination.
             processResults(data, params) {
                 if (!medicineSearch.complete(params, data.results.length, data.pagination?.more)) {
                     return { results: [], pagination: { more: false } };
                 }
-                renderSuggestions(data.results);
                 return {
                     results: data.results.map(medicine => this._normalizeItem({ ...medicine, text: medicine.name })),
                     pagination: data.pagination,
@@ -585,12 +461,10 @@ export function initializePrescriptionMedicines() {
     $search.on('select2:select.prescription', event => {
         $search.select2('close');
         const $row = addMedicine(event.params.data);
-        focusMedicineInput(firstPrescriptionDoseControl($row));
+        $row.find('.prescription-frequency-value').trigger('focus');
     });
     $search.on('select2:unselect.prescription', event => removeChoice(String(event.params.data.id)));
     $search.on('select2:opening.prescription', () => closeMedicineControls($rows.find('select.select2-hidden-accessible')));
-    $modal.on('shown.bs.modal.prescription', focusOpenedModal);
-    $modal.on('hide.bs.modal.prescription', closeEditor);
     $('#prescription-form').on('submit.prescriptionInstruction', instructions.preventWhileSaving);
 
     // A selected dose preset fills the same field used by manual directions.
@@ -604,21 +478,21 @@ export function initializePrescriptionMedicines() {
         '.prescription-duration-count, .prescription-duration-unit', function () {
             updateDuration($(this).closest('.prescription-medicine-row'));
         });
-    // Update only the editor affected by a field; refresh its pad preview afterward.
+    $rows.on('change', '.prescription-duration-value', function () {
+        initializeDuration($(this).closest('.prescription-medicine-row'));
+    });
+    // Update only the editor affected by a field; keep dose choices synchronized.
     $rows.on('input.prescription change.prescription', '[name$="[medicine_name]"]', detachRenamedMedicine);
     $rows.on('input.prescription change.prescription', '[name$="[dose]"]', function () {
         refreshUnitToggle($(this).closest('.prescription-medicine-row'));
     });
     $rows.on('input.prescription change.prescription', '[name$="[frequency]"]', function () {
-        syncFrequencyPicker($(this).closest('.prescription-medicine-row'));
+        initializeFrequency($(this).closest('.prescription-medicine-row'));
     });
     $rows.on('input.prescription change.prescription', '.prescription-dosage-type', changeDosageType);
-    $rows.on('input.prescription change.prescription', '[name]', function () {
-        updatePreview($(this).closest('.prescription-medicine-row'));
-    });
     $rows.on('click.prescription', '.prescription-medicine-remove', function () {
         removeRow($(this).closest('.prescription-medicine-row'));
     });
 
-    initializePrescriptionKeyboard($modal, $search, $rows);
+    initializePrescriptionKeyboard($editor, $search, $rows);
 }

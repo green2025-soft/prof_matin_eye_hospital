@@ -2,11 +2,11 @@ import $ from './jquery';
 import { createEmptySearchGuard } from './select2-empty-search';
 
 // Connect each medicine's instruction search, food buttons and inline option creation.
-export function initializePrescriptionInstructions($modal, $rows) {
+export function initializePrescriptionInstructions($rows) {
     const pendingMessage = 'Please wait for the instruction to finish saving.';
     let pendingInstructionWrites = 0;
 
-    // Mark the selected food instruction, or show the custom instruction as a removable badge.
+    // Reflect the editable instruction in the food shortcuts.
     function updateInstructionRow($row) {
         const instruction = String($row.find('[name$="[instructions]"]').val() || '').trim();
         const $foodChoices = $row.find('.prescription-food-instruction').attr('tabindex', '-1');
@@ -18,16 +18,6 @@ export function initializePrescriptionInstructions($modal, $rows) {
 
         const $selectedFood = $foodChoices.filter('[aria-pressed="true"]');
         ($selectedFood.length ? $selectedFood : $foodChoices.first()).attr('tabindex', '0');
-        const $selection = $row.find('.prescription-instruction-selection').empty();
-        if (!instruction || $selectedFood.length) return;
-
-        const $badge = $('<span class="prescription-instruction-badge">').appendTo($selection);
-        $('<span>').text(instruction).appendTo($badge);
-        $('<button type="button" aria-label="Remove instruction">')
-            .append('<i class="fa-solid fa-xmark" aria-hidden="true"></i>')
-            .on('click.prescription', () => {
-                $row.find('.prescription-instruction-search').val(null).trigger('change');
-            }).appendTo($badge);
     }
 
     // Render an existing instruction or the explicit Create choice without inserting raw HTML.
@@ -53,7 +43,6 @@ export function initializePrescriptionInstructions($modal, $rows) {
 
         $select.select2({
             width: '100%',
-            dropdownParent: $modal,
             dropdownCssClass: 'app-prescription-instruction-dropdown',
             placeholder: $select.siblings('label').text().trim(),
             allowClear: true,
@@ -85,7 +74,7 @@ export function initializePrescriptionInstructions($modal, $rows) {
                             if (name.toLocaleLowerCase().includes(search)) names.add(name);
                         });
                     }
-                    data.results.forEach(choice => names.add(choice.name));
+                    data.results.forEach(choice => names.add(choice.name_bn || choice.name));
 
                     if (!emptySearch.complete(params, names.size, data.pagination?.more)) {
                         return { results: [], pagination: { more: false } };
@@ -145,7 +134,7 @@ export function initializePrescriptionInstructions($modal, $rows) {
         pendingInstructionWrites--;
         const $select = $row.find('.prescription-instruction-search');
         $select.removeData('instructionCreateRequest').prop('disabled', false).removeAttr('aria-busy');
-        $row.find('.prescription-food-instruction, .prescription-instruction-badge button').prop('disabled', false);
+        $row.find('.prescription-food-instruction, [name$="[instructions]"]').prop('disabled', false);
         const $error = $row.find('.prescription-instruction-error');
         const $focus = $error.text().trim()
             ? $error.attr('tabindex', '-1')
@@ -160,7 +149,7 @@ export function initializePrescriptionInstructions($modal, $rows) {
 
         clearInstructionError($row);
         $select.select2('close').prop('disabled', true).attr('aria-busy', 'true');
-        $row.find('.prescription-food-instruction, .prescription-instruction-badge button').prop('disabled', true);
+        $row.find('.prescription-food-instruction, [name$="[instructions]"]').prop('disabled', true);
         pendingInstructionWrites++;
         const request = $.ajax({
             url,
@@ -225,7 +214,10 @@ export function initializePrescriptionInstructions($modal, $rows) {
         $row.find('.prescription-unit-toggle').trigger('focus');
     });
     $rows.on('input.prescriptionInstruction change.prescriptionInstruction', '[name$="[instructions]"]', function () {
-        updateInstructionRow($(this).closest('.prescription-medicine-row'));
+        const $row = $(this).closest('.prescription-medicine-row');
+        updateInstructionRow($row);
+        const $preset = $row.find('.prescription-instruction-search');
+        if ($preset.val() !== this.value) $preset.val(null).trigger('change.select2');
     });
 
     return { initializeRow, canRemoveRow, preventWhileSaving };

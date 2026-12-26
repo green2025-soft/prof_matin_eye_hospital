@@ -11,14 +11,22 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
-#[Fillable(['type', 'name', 'barcode', 'category_id', 'dosage_id', 'supplier_id', 'shelf_id', 'strength', 'purchase_price', 'sale_price', 'reorder_level', 'needs_setup', 'active'])]
+#[Fillable([
+    'type', 'name', 'barcode', 'category_id', 'dosage_id', 'supplier_id', 'shelf_id', 'strength',
+    'duration', 'dosage_en', 'dosage_bn', 'instruction_bn',
+    'purchase_price', 'sale_price', 'reorder_level', 'needs_setup', 'active',
+])]
 class Product extends BaseModel
 {
     protected $table = 'phr_products';
 
     protected string $crudPermission = 'pharmacy-products';
 
-    protected array $exposed = ['id', 'type', 'name', 'code', 'barcode', 'category_id', 'dosage_id', 'supplier_id', 'shelf_id', 'strength', 'purchase_price', 'sale_price', 'reorder_level', 'needs_setup', 'active', 'created_at'];
+    protected array $exposed = [
+        'id', 'type', 'name', 'code', 'barcode', 'category_id', 'dosage_id', 'supplier_id', 'shelf_id', 'strength',
+        'duration', 'dosage_en', 'dosage_bn', 'instruction_bn',
+        'purchase_price', 'sale_price', 'reorder_level', 'needs_setup', 'active', 'created_at',
+    ];
 
     protected array $searchable = ['name', 'code', 'barcode'];
 
@@ -135,7 +143,9 @@ class Product extends BaseModel
                     ->orWhereHas('variants', fn (Builder $variants) => $variants->whereIn('sku', [$search, 'MED-'.$search, 'OPT-'.$search, 'MED-'.$digits, 'OPT-'.$digits]));
             } else {
                 $escaped = addcslashes($search, '\\%_');
-                $searchQuery->orWhereHas('variants', fn (Builder $variants) => $variants->whereLike('sku', '%'.$escaped.'%'));
+                $searchQuery
+                    ->orWhereHas('variants', fn (Builder $variants) => $variants->whereLike('sku', '%'.$escaped.'%'))
+                    ->orWhereHas('category', fn (Builder $category) => $category->whereLike('name', '%'.$escaped.'%'));
             }
         });
     }

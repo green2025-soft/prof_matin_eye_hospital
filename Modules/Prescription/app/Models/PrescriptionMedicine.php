@@ -8,16 +8,28 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Modules\Pharmacy\Models\Product;
 use Modules\Pharmacy\Models\ProductCategory;
 
-#[Fillable(['product_id', 'medicine_name', 'dosage_type', 'dose', 'frequency', 'duration', 'instructions', 'ordering'])]
+#[Fillable([
+    'product_id', 'medicine_name', 'dosage_type', 'administration_route', 'dose', 'frequency', 'duration',
+    'directions_bn', 'instructions', 'ordering',
+])]
 class PrescriptionMedicine extends BaseModel
 {
-    protected array $exposed = ['id', 'prescription_id', 'product_id', 'medicine_name', 'dosage_type', 'dose', 'frequency', 'duration', 'instructions', 'ordering'];
+    protected array $exposed = [
+        'id', 'prescription_id', 'product_id', 'medicine_name', 'dosage_type', 'administration_route',
+        'dose', 'frequency', 'duration', 'directions_bn', 'instructions', 'ordering',
+    ];
+
+    public const ADMINISTRATION_ROUTES = ['BE/OU', 'RE/OD', 'LE/OS', 'Oral'];
 
     public static function dosageTypes(): array
     {
         return [
             'tablet_capsule' => 'Tablet / Capsule',
-            'drop' => 'Drop',
+            'tablet' => 'Tablet',
+            'capsule' => 'Capsule',
+            'drop' => 'Eye Drop',
+            'gel' => 'Gel',
+            'ointment' => 'Ointment',
             'gel_ointment' => 'Gel / Ointment',
             'other' => 'Other',
         ];

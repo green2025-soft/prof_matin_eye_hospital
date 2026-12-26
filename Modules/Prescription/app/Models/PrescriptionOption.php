@@ -4,7 +4,7 @@ namespace Modules\Prescription\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 
-#[Fillable(['section', 'name', 'ordering'])]
+#[Fillable(['section', 'name', 'name_bn', 'ordering'])]
 class PrescriptionOption extends BaseModel
 {
     private const SECTIONS = [
@@ -22,11 +22,11 @@ class PrescriptionOption extends BaseModel
 
     protected $attributes = ['ordering' => 0];
 
-    protected array $exposed = ['id', 'section', 'name', 'ordering', 'created_at'];
+    protected array $exposed = ['id', 'section', 'name', 'name_bn', 'ordering', 'created_at'];
 
-    protected array $searchable = ['name'];
+    protected array $searchable = ['name', 'name_bn'];
 
-    protected array $containsSearch = ['name'];
+    protected array $containsSearch = ['name', 'name_bn'];
 
     protected array $filterable = ['section' => self::SECTIONS];
 

@@ -1,5 +1,4 @@
 import $ from './jquery';
-import { firstPrescriptionDoseControl } from './prescription-application-dose';
 
 // Move to the next control on a plain Enter without interrupting shortcuts or IME typing.
 function moveOnEnter(event, $next) {
@@ -30,7 +29,7 @@ function bindPaletteNavigation($menu) {
 }
 
 // Wire Rx shortcuts and the medicine-entry focus order.
-export function initializePrescriptionKeyboard($modal, $search, $rows) {
+export function initializePrescriptionKeyboard($editor, $search, $rows) {
     let $activeRow = $rows.children('.prescription-medicine-row').first();
 
     // Use the last focused row, falling back when that medicine has been removed.
@@ -39,15 +38,8 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
         return $activeRow;
     }
 
-    // Open Rx when needed, then focus its medicine search while preserving return focus.
+    // Focus the inline medicine search.
     function focusSearch() {
-        if (!$modal.hasClass('show')) {
-            const $returnFocus = $(':focus').first();
-            $modal.one('hidden.bs.modal.prescriptionKeyboard', () => $returnFocus.trigger('focus'));
-            $modal.modal('show');
-            return;
-        }
-
         $search.select2('open');
         $search.data('select2').$container.find('.select2-search__field').trigger('focus');
     }
@@ -55,7 +47,7 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
     // Handle F2/Alt+M search, F4 dose/unit and F8 Done outside other open modals.
     function handleShortcut(event) {
         if (event.originalEvent?.isComposing || event.ctrlKey || event.metaKey) return;
-        if ($('.modal.show').not($modal).length) return;
+        if ($('.modal.show').not($editor).length) return;
 
         const key = event.key;
         const searchShortcut = key === 'F2' || (event.altKey && key.toLowerCase() === 'm');
@@ -65,31 +57,29 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
             focusSearch();
             return;
         }
-        if (!$modal.hasClass('show')) return;
 
         if (key === 'F8' && !event.altKey) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $modal.modal('hide');
-            if (!$modal.hasClass('show')) {
-                $('[data-bs-target="#prescription-rx-modal"]').first().trigger('focus');
-            }
+            $search.select2('close');
+            $('#prescription-form button[type="submit"]').last().trigger('focus');
             return;
         }
         if (key === 'F4' && !event.altKey) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            $modal.find('select.select2-hidden-accessible').select2('close');
-            const $row = currentRow();
+            $editor.find('select.select2-hidden-accessible').select2('close');
+            const $row = currentRow().removeClass('is-confirmed');
+            $row.find('details').prop('open', true);
             const $unit = $row.find('.prescription-unit-toggle:visible');
             if ($unit.length) $unit.trigger('focus').trigger('click');
-            else firstPrescriptionDoseControl($row).trigger('focus');
+            else $row.find('.prescription-application-amount').trigger('focus');
         }
     }
 
     // Bind directly because Select2 stops keyboard events bubbling from its inline search.
     function bindSearchShortcuts() {
-        $modal.find('.select2-search__field')
+        $editor.find('.select2-search__field')
             .off('.prescriptionKeyboard').on('keydown.prescriptionKeyboard', handleShortcut)
             .on('keyup.prescriptionKeyboard', event => {
                 if (['F2', 'F4', 'F8'].includes(event.key) || (event.altKey && event.key.toLowerCase() === 'm')) {
@@ -99,28 +89,15 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
             });
     }
 
-    // Typed dose advances to food before Unit; ArrowDown focuses the dose presets.
     function moveFromFrequency(event) {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.originalEvent?.isComposing) return;
-
         const $row = $(event.currentTarget).closest('.prescription-medicine-row');
-        if (event.key === 'ArrowDown' && !event.shiftKey) {
-            const $picker = $row.find('.prescription-frequency-mode:visible').first();
-            if ($picker.length) {
-                event.preventDefault();
-                $picker.trigger('focus');
-            }
-            return;
-        }
-
-        const $food = $row.find('.prescription-food-instruction:visible:enabled').first();
-        const $next = $food.length ? $food : $row.find('.prescription-unit-toggle');
-        if (event.key === 'Tab' && !event.shiftKey) {
+        if (event.key === 'ArrowDown') {
             event.preventDefault();
-            $next.trigger('focus');
+            $row.find('details').prop('open', true);
+            $row.find('.prescription-frequency-mode:visible, .prescription-application-amount:visible').first().trigger('focus');
             return;
         }
-        moveOnEnter(event, $next);
+        moveOnEnter(event, $row.find('.prescription-duration-value'));
     }
 
     // Keep food choices in one tab stop and move forward to Unit.
@@ -140,7 +117,7 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
     }
 
     $(document).on('keydown.prescriptionKeyboard', handleShortcut);
-    $modal.on('select2:open.prescriptionKeyboard', bindSearchShortcuts);
+    $editor.on('select2:open.prescriptionKeyboard', bindSearchShortcuts);
     bindSearchShortcuts();
     bindPaletteNavigation($('#prescription-unit-palette'));
 
@@ -149,7 +126,7 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
     });
     $rows.on('keydown.prescriptionKeyboard', '[name$="[medicine_name]"], .prescription-dosage-type', function (event) {
         const $row = $(this).closest('.prescription-medicine-row');
-        moveOnEnter(event, firstPrescriptionDoseControl($row));
+        moveOnEnter(event, $row.find('.prescription-frequency-value'));
     });
     $rows.on('keydown.prescriptionKeyboard', '.prescription-frequency-value', moveFromFrequency);
     $rows.on('keydown.prescriptionKeyboard', '.prescription-food-instruction', moveFromFood);
@@ -168,7 +145,13 @@ export function initializePrescriptionKeyboard($modal, $search, $rows) {
         const $row = $(this).closest('.prescription-medicine-row');
         moveOnEnter(event, $row.find('.prescription-duration-count:visible, .prescription-duration-value:visible').first());
     });
-    $rows.on('keydown.prescriptionKeyboard', '.prescription-duration-unit, .prescription-duration-value', function (event) {
+    $rows.on('keydown', '.rx-medicine-directions input:not(.prescription-frequency-value)', function (event) {
+        const $row = $(this).closest('.prescription-medicine-row');
+        const $fields = $row.find('.rx-medicine-directions input');
+        const $next = $fields.eq($fields.index(this) + 1);
+        moveOnEnter(event, $next.length ? $next : $row.find('.rx-confirm'));
+    });
+    $rows.on('keydown.prescriptionKeyboard', '.prescription-duration-unit', function (event) {
         const $row = $(this).closest('.prescription-medicine-row');
         moveOnEnter(event, $row.find('.prescription-instruction-search').next('.select2-container').find('.select2-selection'));
     });

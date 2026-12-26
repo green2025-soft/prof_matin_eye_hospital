@@ -11,10 +11,12 @@ use Modules\Core\Http\Controllers\BaseController;
 use Modules\Core\Http\Requests\ListRequest;
 use Modules\Core\Models\Account;
 use Modules\Core\Models\Setting;
+use Modules\Hospital\Models\Appointment;
 use Modules\Hospital\Models\Doctor;
 use Modules\Hospital\Models\Patient;
 use Modules\Pharmacy\Models\Product;
 use Modules\Prescription\Http\Requests\PrescriptionRequest;
+use Modules\Prescription\Models\GlassPrescription;
 use Modules\Prescription\Models\Prescription;
 use Modules\Prescription\Models\PrescriptionDose;
 use Modules\Prescription\Models\PrescriptionMedicine;
@@ -45,6 +47,7 @@ class PrescriptionController extends BaseController
         }
 
         $data = [
+            'showFollowUp' => Setting::values('prescription')['general_follow_up_enabled'],
             'records' => $prescriptions->paginateRecords($request->validated(), $records),
             'filterOptions' => $prescriptions->queryContract()['filterable'],
             'selectedPatient' => $this->selectedOption(
@@ -78,6 +81,8 @@ class PrescriptionController extends BaseController
         $actor = $request->user('web');
         Gate::forUser($actor)->authorize('view', $prescription);
 
+        $settings = Setting::values('prescription');
+
         // Read stored clinical JSON through object properties in the print templates.
         $prescription->mergeCasts([
             'section_details' => 'object',
@@ -89,13 +94,38 @@ class PrescriptionController extends BaseController
             'doctor:id,name,bn_name,designation,specialist,bn_specialist,'
                 .'education_degree,bn_education_degree,current_employment,bn_current_employment,'
                 .'bmdc_reg,bn_bmdc_reg,pad_footer_text',
-            'medicines:id,prescription_id,product_id,medicine_name,dose,frequency,duration,instructions,ordering',
-            'medicines.generic:phr_product_categories.id,phr_product_categories.name',
         ]);
+        if ($settings['general_medicines_enabled']) {
+            $prescription->load([
+                'medicines:id,prescription_id,product_id,medicine_name,dosage_type,administration_route,'
+                    .'dose,frequency,duration,directions_bn,instructions,ordering',
+                'medicines.generic:phr_product_categories.id,phr_product_categories.name',
+            ]);
+        }
 
-        $settings = Setting::values('prescription');
         $routePrefix = $this->routePrefix();
         $sectionDetails = $prescription->section_details;
+        $permissions = $request->attributes->get('navigation_permissions', []);
+        $queueUrl = null;
+        $serial = null;
+        if (isset($permissions['hospital.view'], $permissions['appointments.view'])) {
+            $queueUrl = route('hospital.appointments.index', ['filter_doctor_id' => $prescription->doctor_id]);
+            // The prescription has no appointment ID. Never guess between two visits.
+            $serials = Appointment::where('branch_id', $prescription->branch_id)
+                ->where('patient_id', $prescription->patient_id)
+                ->where('doctor_id', $prescription->doctor_id)
+                ->where('appointment_date', $prescription->prescription_date->toDateString())
+                ->limit(2)
+                ->pluck('serial_no');
+            if ($serials->count() === 1) {
+                $serial = $serials->first();
+            }
+        }
+
+        $glassUrl = null;
+        if ($settings['glass_enabled'] && Gate::forUser($actor)->allows('create', GlassPrescription::class)) {
+            $glassUrl = route('prescription.glass-prescriptions.create', ['from_prescription' => $prescription->getKey()]);
+        }
 
         $settingsKey = fn ($key) => $settings["general_$key"] ?? null;
         $customPaperSize = [
@@ -110,12 +140,33 @@ class PrescriptionController extends BaseController
         ];
 
         $enableNote = fn ($key) => $settingsKey($key.'_enabled') ? collect($sectionDetails?->$key ?? null) : null;
+        $chambers = [];
+        $chamberContact = '';
+        if ($settings['general_chambers_enabled']) {
+            foreach (['old_chamber' => 'Old Chamber', 'new_chamber' => 'New Chamber'] as $prefix => $label) {
+                $details = [
+                    'name' => $settings[$prefix.'_name'],
+                    'hours' => $settings[$prefix.'_hours'],
+                    'location' => $settings[$prefix.'_location'],
+                    'phone' => $settings[$prefix.'_phone'],
+                ];
+                if (array_filter($details, 'filled')) {
+                    $chambers[$prefix] = ['label' => $label] + $details;
+                }
+            }
+            $chamberContact = implode(' · ', array_filter([$settings['chamber_website'], $settings['chamber_email']], 'filled'));
+        }
+
         $data = [
             'prescription' => $prescription,
             'patient' => $prescription->patient,
             'patientAge' => $prescription->patient?->ageLabel() ?? '--',
             'doctor' => $prescription->doctor,
-            'medicines' => $prescription->medicines,
+            'medicines' => $settings['general_medicines_enabled'] ? $prescription->medicines : null,
+            'dosageTypes' => PrescriptionMedicine::dosageTypes(),
+            'showTreatmentPlan' => $settings['general_treatment_plan_enabled'],
+            'showSurgeryAdvice' => $settings['general_surgery_advice_enabled'],
+            'showMeasurements' => $settings['general_measurements_enabled'],
             'chiefComplaints' => $enableNote('chief_complaints'),
             'historyNotes' => $enableNote('history'),
             'examinationNotes' => $enableNote('examination'),
@@ -126,6 +177,11 @@ class PrescriptionController extends BaseController
             'entryDate' => $prescription->prescription_date->format('d-m-Y'),
             'referenceNumber' => $prescription->rx_number ?? '#'.$prescription->id,
             'documentTitle' => 'Prescription',
+            'serial' => $serial,
+            'queueUrl' => $queueUrl,
+            'glassUrl' => $glassUrl,
+            'chambers' => $chambers,
+            'chamberContact' => $chamberContact,
             'backUrl' => route($routePrefix.'.index'),
             'canEdit' => Gate::forUser($actor)->allows('update', $prescription),
             'editUrl' => route($routePrefix.'.edit', $prescription),
@@ -136,8 +192,6 @@ class PrescriptionController extends BaseController
             'showHeader' => $settings['general_header_enabled'],
             'printMargins' => $printMargins,
         ];
-
-        // dd($data);
 
         return view('prescription::prescriptions.show', $data);
     }
@@ -171,17 +225,24 @@ class PrescriptionController extends BaseController
         $selectedDoctor = $this->selectedOption($doctorQuery, $doctorId, ['id', 'doctor_id', 'name']);
 
         $permissions = $request->attributes->get('navigation_permissions', []);
+        $settings = Setting::values('prescription');
 
-        // Flashed empty medicine rows must override the saved prescription rows.
-        $medicineInputs = $this->oldRows('medicines', [], 100);
-        $hasOldMedicines = $request->session()->hasOldInput('medicines');
-        $medicineIds = $hasOldMedicines ? array_column($medicineInputs, 'product_id') : $record->medicines->pluck('product_id')->all();
+        $medicineProducts = collect();
+        $doseOptions = collect();
+        $medicineInputs = [];
+        $hasOldMedicines = false;
+        if ($settings['general_medicines_enabled']) {
+            // Flashed empty medicine rows must override the saved prescription rows.
+            $medicineInputs = $this->oldRows('medicines', [], 100);
+            $hasOldMedicines = $request->session()->hasOldInput('medicines');
+            $medicineIds = $hasOldMedicines ? array_column($medicineInputs, 'product_id') : $record->medicines->pluck('product_id')->all();
 
-        $medicineProducts = Product::where('type', 'medicine')
-            ->with(['category:id,name', 'dosage:id,name'])
-            ->findMany($medicineIds, ['id', 'name', 'category_id', 'dosage_id'])
-            ->keyBy('id');
-        $doseOptions = PrescriptionDose::orderBy('id')->get(['id', 'name']);
+            $medicineProducts = Product::where('type', 'medicine')
+                ->with(['category:id,name', 'dosage:id,name'])
+                ->findMany($medicineIds, ['id', 'name', 'category_id', 'dosage_id'])
+                ->keyBy('id');
+            $doseOptions = PrescriptionDose::orderBy('id')->get(['id', 'name']);
+        }
 
         $canCreatePatient   = isset($permissions['prescriptions.create']);
         $canCreateOptions   = isset($permissions['prescription-options.create']) && Gate::forUser($actor)->allows('create', PrescriptionOption::class);
@@ -196,12 +257,14 @@ class PrescriptionController extends BaseController
             'patientModalUrl' => route('prescription.patients.modal'),
             'patientStoreUrl' => route('prescription.patients.store'),
             'canCreateOptions' => $canCreateOptions,
+            'investigationEyes' => Prescription::INVESTIGATION_EYES,
             'entryDate' => $entryDate,
-            'settings' => Setting::values('prescription'),
+            'settings' => $settings,
             'medicineInputs' => $medicineInputs,
             'medicineProducts' => $medicineProducts,
             'doseOptions' => $doseOptions,
             'dosageTypes' => PrescriptionMedicine::dosageTypes(),
+            'administrationRoutes' => PrescriptionMedicine::ADMINISTRATION_ROUTES,
             'hasOldMedicines' => $hasOldMedicines,
         ];
 

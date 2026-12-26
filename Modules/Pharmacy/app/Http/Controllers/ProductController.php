@@ -39,6 +39,7 @@ class ProductController extends BaseController
     protected array $selectorFields = [
         'id', 'name', 'type', 'code', 'barcode', 'purchase_price', 'sale_price',
         'category_id', 'dosage_id', 'supplier_id', 'category', 'dosage', 'supplier',
+        'duration', 'dosage_en', 'dosage_bn', 'instruction_bn',
     ];
 
     public function index(ListRequest $request): View
